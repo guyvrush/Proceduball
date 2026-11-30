@@ -42,7 +42,7 @@ const Touch = {
     root.innerHTML = `
       <div class="zone g" id="tcMove" style="left:0;top:0;width:50%;height:100%"></div>
       <div class="zone g" id="tcAim" style="right:0;top:0;width:50%;height:100%"></div>
-      <div class="hint g" id="tcHint" style="left:0;right:0;top:46%;text-align:center;font-size:14px">pulgar izquierdo: moverte · pulgar derecho: apuntar y disparar</div>
+      <div class="hint g" id="tcHint" style="left:0;right:0;bottom:8px;text-align:center;font-size:13px">pulgar izquierdo: moverte · pulgar derecho: apuntar y disparar</div>
       <div class="btn g" id="tcFire"  style="right:92px;bottom:148px;width:62px;height:62px"><svg viewBox="0 0 40 40"><path d="M20 4 L28 14 H23 V24 H17 V14 H12 Z" fill="#fff"/><path d="M20 26 q-4 3 0 6 q4 3 0 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></div>
       <div class="btn g" id="tcJump"  style="right:88px;bottom:14px;width:70px;height:70px"><svg viewBox="0 0 40 40"><path d="M8 22 L20 10 L32 22" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 32 L20 20 L32 32" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/></svg></div>
       <div class="btn g" id="tcMelee" style="right:160px;bottom:78px;width:62px;height:62px"><svg viewBox="0 0 40 40"><path d="M9 33 L13 29" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M14 28 L33 7 L30 16 L17 30 Z" fill="#fff"/><path d="M11 25 L19 33" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></div>

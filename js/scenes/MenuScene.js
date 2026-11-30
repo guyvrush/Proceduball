@@ -23,8 +23,8 @@ class MenuScene extends Phaser.Scene {
     const RX = 690;   // columna derecha: logo y opciones
 
     // en 16:10 la camara se desplaza OY y el fondo se escala para cubrir la franja extra
-    this.cameras.main.setScroll(0, -CFG.OY);
-    this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max(2, (CFG.H + 2 * CFG.OY) / 270));
+    this.cameras.main.setScroll(-CFG.OX, -CFG.OY);
+    this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max(2, (CFG.H + 2 * CFG.OY) / 270, (CFG.W + 2 * CFG.OX) / 480));
     this.add.image(RX, 18, 'logo').setOrigin(0.5, 0);
 
     // panel semitransparente detras de las opciones para que se lean
@@ -57,7 +57,7 @@ class MenuScene extends Phaser.Scene {
       { ...font, fontSize: '13px', color: '#e0e6f0', align: 'center', lineSpacing: 4, stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
     this.padText = this.add.text(RX, 514, '', { ...font, fontSize: '12px', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
 
-    const ver = this.add.text(CFG.W - 8, CFG.H + CFG.OY - 6, '', { ...font, fontSize: '12px', color: '#c4ccd8', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 1);
+    const ver = this.add.text(CFG.W + CFG.OX - 8, CFG.H + CFG.OY - 6, '', { ...font, fontSize: '12px', color: '#c4ccd8', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 1);
     fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText('v' + j.version)).catch(() => {});
 
     Music.play(this, 'music_menu');
@@ -87,8 +87,10 @@ class MenuScene extends Phaser.Scene {
   }
 
   items() {
-    if (this.page === 'main') return ['EMPEZAR', 'OPCIONES', 'SALIR'];
+    if (this.page === 'main') return Touch.enabled ? ['EMPEZAR', 'OPCIONES'] : ['EMPEZAR', 'OPCIONES', 'SALIR'];
     if (this.page === 'players') return ['1 PLAYER', '2 PLAYER (BLOQUEADO)', 'VOLVER'];
+    // en el movil solo tiene sentido elegir la fase de inicio
+    if (Touch.enabled) return ['EMPEZAR EN: ' + (this.startAt() === CFG.BOSS_EVERY ? 'BOSS 1' : actName(this.startAt())), 'VOLVER'];
     return [
       'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
       'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
@@ -138,11 +140,13 @@ class MenuScene extends Phaser.Scene {
       else this.go('main');
       return;
     }
-    if (this.sel === 0) {
+    // opciones (en el movil la lista es mas corta: se traduce a la posicion de la lista completa)
+    const opt = Touch.enabled ? [2, 4][this.sel] : this.sel;
+    if (opt === 0) {
       if (!this.scale.isFullscreen) this.scale.once('fullscreenfailed', () => Toast.show('Pulsa F (o F11) para cambiar la pantalla', 2500));
       this.scale.toggleFullscreen();
       setTimeout(() => this.refresh(), 300);
-    } else if (this.sel === 1) {
+    } else if (opt === 1) {
       // formato de pantalla: el tamano del juego se fija al arrancar, asi que se recarga
       const opts = ['auto', '16:9', '16:10'];
       const next = opts[(opts.indexOf(CFG.ASPECT) + (dir || 1) + opts.length) % opts.length];
@@ -153,11 +157,11 @@ class MenuScene extends Phaser.Scene {
       this.cameras.main.fadeOut(250);
       this.time.delayedCall(300, () => location.reload());
       return;
-    } else if (this.sel === 2) {
+    } else if (opt === 2) {
       const opts = [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1];
       const i = opts.indexOf(this.startAt());
       localStorage.setItem('burbujas.startAt', String(opts[(i + (dir || 1) + opts.length) % opts.length]));
-    } else if (this.sel === 3) {
+    } else if (opt === 3) {
       if (!dir) this.scene.start('PadSetup');
       return;
     } else if (!dir) {

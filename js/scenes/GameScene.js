@@ -14,16 +14,21 @@ class GameScene extends Phaser.Scene {
     Touch.setMode('game');
     this.events.once('shutdown', () => Touch.setPaused(false));
     // Fondo del acto (pantalla completa) y sus trabajadores
-    this.cameras.main.setScroll(0, -CFG.OY);   // 16:10: franja extra arriba y abajo
-    this.bg = this.add.image(0, -CFG.OY, 'bg_act1').setOrigin(0).setScale(2).setDepth(-4).setVisible(false);
+    this.cameras.main.setScroll(-CFG.OX, -CFG.OY);   // franjas extra: arriba/abajo (16:10) o a los lados (movil)
+    this.bg = this.add.image(-CFG.OX, -CFG.OY, 'bg_act1').setOrigin(0).setScale(2).setDepth(-4).setVisible(false);
     this.workers = [];
     this.bgAct = null;
     // franja frontal de suelo: el jugador camina sobre ella
-    this.ground = this.add.image(0, CFG.FLOOR - 4, this.extTexture(CFG.GROUND, 0, 1)).setOrigin(0).setScale(2).setDepth(-1);
+    this.ground = this.add.image(-CFG.OX, CFG.FLOOR - 4, this.extTexture(CFG.GROUND, 0, 1)).setOrigin(0).setScale(2).setDepth(-1);
+    // en pantallas anchas: las franjas de los lados (fuera de la zona de juego) algo oscurecidas
+    if (CFG.OX > 0) {
+      for (const x of [-CFG.OX, CFG.W]) this.add.rectangle(x, -CFG.OY, CFG.OX, CFG.H + 2 * CFG.OY, 0x05060c, 0.45).setOrigin(0).setDepth(-0.5);
+      for (const x of [-2, CFG.W]) this.add.rectangle(x, -CFG.OY, 2, CFG.H + 2 * CFG.OY, 0x000000, 0.5).setOrigin(0).setDepth(-0.5);
+    }
     this.ballSprs = [];   // sprites reutilizables para dibujar las bolas
     this.g = this.add.graphics().setDepth(0);      // fondo liso, bolas, arpon
     this.fx = this.add.graphics().setDepth(8);     // particulas
-    this.hud = this.add.graphics().setDepth(9).setScrollFactor(0);    // barra del boss
+    this.hud = this.add.graphics().setDepth(9).setScrollFactor(0).setPosition(CFG.OX, 0);    // barra del boss
 
     this.level = this.firstLevel;
     this.score = 0;
@@ -51,15 +56,15 @@ class GameScene extends Phaser.Scene {
     const font = { fontFamily: 'Consolas, "Courier New", monospace', color: '#ffffff' };
     // HUD: retrato + vidas a la izquierda, puntos en el centro, corazones a la derecha
     const stroke = { stroke: '#000000', strokeThickness: 5 };
-    this.hudFace = this.add.image(6, 2, 'face').setOrigin(0, 0).setDepth(9).setScrollFactor(0);
-    this.hudCont = this.add.text(100, 30, '', { ...font, fontSize: '30px', fontStyle: 'bold', ...stroke }).setDepth(9).setScrollFactor(0);
-    this.hudScore = this.add.text(CFG.W / 2, 8, '', { ...font, fontSize: '26px', fontStyle: 'bold', ...stroke }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
-    this.hudLevel = this.add.text(CFG.W / 2, 40, '', { ...font, fontSize: '15px', color: '#c4ccd8', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
+    this.hudFace = this.add.image(6 + CFG.OX, 2, 'face').setOrigin(0, 0).setDepth(9).setScrollFactor(0);
+    this.hudCont = this.add.text(100 + CFG.OX, 30, '', { ...font, fontSize: '30px', fontStyle: 'bold', ...stroke }).setDepth(9).setScrollFactor(0);
+    this.hudScore = this.add.text(CFG.W / 2 + CFG.OX, 8, '', { ...font, fontSize: '26px', fontStyle: 'bold', ...stroke }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
+    this.hudLevel = this.add.text(CFG.W / 2 + CFG.OX, 40, '', { ...font, fontSize: '15px', color: '#c4ccd8', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
     this.hudHearts = [];
     for (let i = 0; i < CFG.LIVES; i++) {
-      this.hudHearts.push(this.add.image(CFG.W - 12 - (CFG.LIVES - 1 - i) * 40, 10, 'heart').setOrigin(1, 0).setScale(3).setDepth(9).setScrollFactor(0));
+      this.hudHearts.push(this.add.image(CFG.W + CFG.OX - 12 - (CFG.LIVES - 1 - i) * 40, 10, 'heart').setOrigin(1, 0).setScale(3).setDepth(9).setScrollFactor(0));
     }
-    this.hudBoss = this.add.text(CFG.W / 2, 54, '', { ...font, fontSize: '13px', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10).setScrollFactor(0);
+    this.hudBoss = this.add.text(CFG.W / 2 + CFG.OX, 54, '', { ...font, fontSize: '13px', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10).setScrollFactor(0);
     this.banner = this.add.text(CFG.W / 2, CFG.H / 2 - 30, '', { ...font, fontSize: '54px', fontStyle: 'bold', align: 'center', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(10);
     this.subBanner = this.add.text(CFG.W / 2, CFG.H / 2 + 40, '', { ...font, fontSize: '20px', color: '#c4ccd8', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
 
@@ -130,12 +135,12 @@ class GameScene extends Phaser.Scene {
     this.hideIntro();
     this.state = 'intro';
     this.introWait = 0.5;   // evita que el boton con el que se empezo lo cierre al instante
-    const cx = CFG.W / 2, cy = CFG.H / 2;
+    const cx = CFG.W / 2 + CFG.OX, cy = CFG.H / 2;
     const W = 640, H = info.balls ? 360 : 290;
     const objs = [];
     const g = this.add.graphics().setDepth(20).setScrollFactor(0);
     // sombra, borde grueso de "pixel" y fondo
-    g.fillStyle(0x000000, 0.55).fillRect(0, 0, CFG.W, CFG.H + 2 * CFG.OY);
+    g.fillStyle(0x000000, 0.55).fillRect(0, 0, CFG.W + 2 * CFG.OX, CFG.H + 2 * CFG.OY);
     g.fillStyle(0x000000, 1).fillRect(cx - W / 2 + 6, cy - H / 2 + CFG.OY + 6, W, H);
     g.fillStyle(0xffd23f, 1).fillRect(cx - W / 2, cy - H / 2 + CFG.OY, W, H);
     g.fillStyle(0x15102e, 1).fillRect(cx - W / 2 + 6, cy - H / 2 + CFG.OY + 6, W - 12, H - 12);
@@ -171,23 +176,31 @@ class GameScene extends Phaser.Scene {
   // Copia de una textura alargada OY/2 px por arriba (top) y/o por abajo (bottom)
   // repitiendo en espejo sus filas del borde: rellena la franja extra del 16:10.
   extTexture(key, top, bottom) {
-    const e = CFG.OY / 2;
-    if (!e) return key;
+    const e = CFG.OY / 2, ex = CFG.OX / 2;
+    if (!e && !ex) return key;
     const k = key + '_ext';
     if (this.textures.exists(k)) return k;
     const src = this.textures.get(key).getSourceImage();
     const w = src.width, h = src.height;
-    const ct = this.textures.createCanvas(k, w, h + e * (top + bottom));
+    const H = h + e * (top + bottom);
+    const ct = this.textures.createCanvas(k, w + 2 * ex, H);
     const c = ct.getContext();
     const y0 = e * top;
-    c.drawImage(src, 0, y0);
+    c.drawImage(src, ex, y0);
     for (let i = 0; i < e; i++) {
-      if (top) c.drawImage(src, 0, Math.min(i, h - 1), w, 1, 0, y0 - 1 - i, w, 1);
-      if (bottom) c.drawImage(src, 0, Math.max(h - 1 - i, 0), w, 1, 0, y0 + h + i, w, 1);
+      if (top) c.drawImage(src, 0, Math.min(i, h - 1), w, 1, ex, y0 - 1 - i, w, 1);
+      if (bottom) c.drawImage(src, 0, Math.max(h - 1 - i, 0), w, 1, ex, y0 + h + i, w, 1);
+    }
+    // a los lados: columnas en espejo
+    const cv = ct.getSourceImage();
+    for (let i = 0; i < ex; i++) {
+      c.drawImage(cv, ex + Math.min(i, w - 1), 0, 1, H, ex - 1 - i, 0, 1, H);
+      c.drawImage(cv, ex + Math.max(w - 1 - i, 0), 0, 1, H, ex + w + i, 0, 1, H);
     }
     ct.refresh();
     return k;
   }
+
 
   setBackground() {
     const act = actInfo(this.level);
@@ -1296,7 +1309,7 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0x2c3648).fillRect(0, CFG.FLOOR, CFG.W, CFG.H - CFG.FLOOR);
       g.fillStyle(0x3d4a60).fillRect(0, CFG.FLOOR, CFG.W, 3);
     } else {
-      g.fillStyle(0x0b0e14).fillRect(0, CFG.H + CFG.OY - 4, CFG.W, 4);
+      g.fillStyle(0x0b0e14).fillRect(-CFG.OX, CFG.H + CFG.OY - 4, CFG.W + 2 * CFG.OX, 4);
     }
 
 
@@ -1371,7 +1384,7 @@ class GameScene extends Phaser.Scene {
     this.hudFace.setTexture(sad ? 'face_hurt' : 'face');
     const h = this.hud;
     h.clear();
-    if (this.state === 'end') h.fillStyle(0x000000, 0.6).fillRect(0, 0, CFG.W, CFG.H + 2 * CFG.OY);
+    if (this.state === 'end') h.fillStyle(0x000000, 0.6).fillRect(-CFG.OX, 0, CFG.W + 2 * CFG.OX, CFG.H + 2 * CFG.OY);
     const b = this.boss;
     if (b) {
       const w = 360, x = CFG.W / 2 - w / 2, y = 45, hh = 18;

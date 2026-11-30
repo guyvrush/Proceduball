@@ -11,7 +11,7 @@ class PadSetupScene extends Phaser.Scene {
     Touch.setMode('menu');
     const font = { fontFamily: 'Consolas, "Courier New", monospace', color: '#ffffff' };
     const cx = CFG.W / 2;
-    this.cameras.main.setScroll(0, -CFG.OY);
+    this.cameras.main.setScroll(-CFG.OX, -CFG.OY);
     this.add.text(cx, 50, 'CONFIGURAR MANDO', { ...font, fontSize: '40px', fontStyle: 'bold', color: '#ffd23f' }).setOrigin(0.5);
     this.padText = this.add.text(cx, 100, '', { ...font, fontSize: '16px', color: '#9aa4b2', align: 'center' }).setOrigin(0.5);
     this.prompt = this.add.text(cx, 200, '', { ...font, fontSize: '28px', align: 'center' }).setOrigin(0.5);

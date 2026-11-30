@@ -240,11 +240,26 @@ CFG.autoOY = () => {
   if (!(a < 1.7)) return 0;
   return Math.min(30, Math.max(0, Math.round((CFG.W / a - CFG.H) / 4) * 2));
 };
+// en pantallas tactiles (movil) el formato siempre es automatico
+CFG.TOUCH = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
+if (CFG.TOUCH) CFG.ASPECT = 'auto';
 CFG.OY = (() => {
   if (CFG.ASPECT === '16:10') return 30;
   if (CFG.ASPECT === '16:9') return 0;
   return CFG.autoOY();
 })();
+// Pantallas mas alargadas que 16:9 (moviles como el iPhone 14 Pro, ~19.5:9): el juego
+// sigue midiendo 960 de ancho y se anade una franja de OX px a cada lado con el fondo prolongado.
+CFG.autoOX = () => {
+  let a = window.innerWidth / Math.max(1, window.innerHeight);
+  if (screen.width && screen.height && window.innerWidth >= screen.width * 0.9 && window.innerHeight >= screen.height * 0.85) {
+    a = Math.max(a, Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height));
+  }
+  if (!(a > 1.8)) return 0;
+  return Math.min(220, Math.max(0, Math.round((CFG.H * a - CFG.W) / 4) * 2));
+};
+CFG.OX = CFG.ASPECT === 'auto' && CFG.OY === 0 ? CFG.autoOX() : 0;
+
 // En AUTO, si la ventana cambia de forma estando en el menu (p. ej. al pasar a
 // pantalla completa despues de cargar), se recarga para adaptar el formato.
 window.addEventListener('resize', () => {
@@ -253,6 +268,6 @@ window.addEventListener('resize', () => {
   CFG._rz = setTimeout(() => {
     const g = window.game;
     const inMenu = g && g.scene.isActive('Menu');
-    if (inMenu && !document.fullscreenElement && CFG.autoOY() !== CFG.OY) location.reload();
+    if (inMenu && !document.fullscreenElement && (CFG.autoOY() !== CFG.OY || (CFG.OY === 0 && CFG.autoOX() !== CFG.OX))) location.reload();
   }, 600);
 });

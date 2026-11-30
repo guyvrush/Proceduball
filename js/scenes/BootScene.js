@@ -18,7 +18,7 @@ class BootScene extends Phaser.Scene {
   }
 
   preload() {
-    const t = this.add.text(CFG.W / 2, CFG.H / 2 + CFG.OY, 'CARGANDO...', {
+    const t = this.add.text(CFG.W / 2 + CFG.OX, CFG.H / 2 + CFG.OY, 'CARGANDO...', {
       fontFamily: 'Consolas, "Courier New", monospace', fontSize: '22px', color: '#9aa4b2',
     }).setOrigin(0.5);
     this.load.on('progress', (v) => t.setText('CARGANDO... ' + Math.round(v * 100) + '%'));
