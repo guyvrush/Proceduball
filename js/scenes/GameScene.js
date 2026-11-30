@@ -86,7 +86,7 @@ class GameScene extends Phaser.Scene {
     this.player.inv = CFG.START_INVULNERABLE;
     this.player.hurt = 0;
     this.player.poseT = 0;
-    Object.assign(this.player, { h: 0, vy: 0, vx: 0, air: false, land: 0 });
+    Object.assign(this.player, { h: 0, vy: 0, vx: 0, air: false, land: 0, knock: 0 });
     this.state = 'play';
     this.player.dashT = -1; this.player.dashCd = 0; this.player.slashT = 0;
     this.setBackground();
@@ -331,9 +331,9 @@ class GameScene extends Phaser.Scene {
     const c = Controls.poll();
 
     WindowSize.handle(this, c);
-    // Atras (ESC / B): pausa. Estando en pausa, otra vez Atras sale al menu.
-    // Asi un boton mal asignado no te saca de la partida de golpe.
-    if (c.back) {
+    // Atras (ESC): pausa; estando en pausa, otra vez ESC sale al menu.
+    // Con mando, B no hace nada en partida: se sale desde la pausa con Y / triangulo.
+    if (c.backKey || ((this.paused || this.state === 'over') && c.quit)) {
       if (this.paused || this.state === 'over') { this.scene.start('Menu'); return; }
       if (this.state === 'play') c.pause = true;
     }
@@ -353,7 +353,7 @@ class GameScene extends Phaser.Scene {
       return;
     }
     if (this.state === 'end') {
-      if (c.confirm || c.back) { this.scene.start('Menu'); return; }
+      if (c.confirm || c.backKey) { this.scene.start('Menu'); return; }
       this.updateParticles(dt);
       this.updateWorkers(dt, time);
       this.draw(time);
@@ -385,7 +385,7 @@ class GameScene extends Phaser.Scene {
     if (c.pause) {
       this.paused = !this.paused;
       Touch.setPaused(this.paused);
-      if (this.paused) this.showBanner('PAUSA', Touch.enabled ? 'Pausa otra vez para seguir  ·  casa: salir al menú' : 'Start / P para seguir  ·  B / ESC otra vez: salir al menú');
+      if (this.paused) this.showBanner('PAUSA', Touch.enabled ? 'Pausa otra vez para seguir  ·  casa: salir al menú' : 'Start / P para seguir  ·  Y / ESC: salir al menú');
       else this.showBanner('', '');
     }
     if (this.paused) { this.draw(time); return; }
@@ -1280,7 +1280,7 @@ class GameScene extends Phaser.Scene {
   loseLife() {
     this.continues--;
     this.shot = null;
-    this.player.h = 0; this.player.air = false;
+    this.player.h = 0; this.player.air = false; this.player.knock = 0;
     if (this.continues > 0) {
       this.state = 'down';
       this.timer = 2.2;
@@ -1292,7 +1292,7 @@ class GameScene extends Phaser.Scene {
     const record = this.score > best;
     if (record) localStorage.setItem('burbujas.record', String(this.score));
     this.showBanner('GAME OVER',
-      (record ? '¡Nuevo récord! ' : '') + this.score + ' puntos\n\nContinuar desde ' + 'ACTO ' + actOf(this.level) + '-1: botón / ESPACIO   ·   ESC: menú');
+      (record ? '¡Nuevo récord! ' : '') + this.score + ' puntos\n\nContinuar desde ' + 'ACTO ' + actOf(this.level) + '-1: botón / ESPACIO   ·   Y / ESC: menú');
   }
 
   // --------------------------------------------------------------------------

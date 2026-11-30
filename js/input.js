@@ -156,7 +156,7 @@ const Controls = {
     let navRight = !!(p.ArrowRight || p.KeyD);
 
     let aim = null;
-    const acc = { fire: 0, jump: 0, dash: 0, melee: 0, back: 0, pause: 0, select: 0, up: 0, down: 0, left: 0, right: 0 };
+    const acc = { fire: 0, jump: 0, dash: 0, melee: 0, back: 0, quit: 0, pause: 0, select: 0, up: 0, down: 0, left: 0, right: 0 };
     let lyAll = 0, lxAll = 0;
     for (const pad of this._pads()) {
       const B = this.bindingFor(pad);
@@ -171,7 +171,7 @@ const Controls = {
       if (dr > 0.5) move += 1;
       // stick derecho: apuntar (solo la mitad superior cuenta)
       if (Math.hypot(rx, ry) > CFG.AIM_STICK && ry < 0.35) aim = { x: rx, y: ry };
-      for (const key of Object.keys(acc)) acc[key] = Math.max(acc[key], this._btn(pad, B[key]));
+      for (const key of Object.keys(acc)) acc[key] = Math.max(acc[key], this._btn(pad, B[key] || (key === 'quit' ? { b: 3 } : null)));
     }
     // navegacion de menus con el stick izquierdo
     acc.up = Math.max(acc.up, -lyAll);
@@ -186,7 +186,9 @@ const Controls = {
     if (this._edge('dash', acc.dash)) dash = true;
     if (this._edge('melee', acc.melee)) melee = true;
     if (padFire || padJump) confirm = true;
+    const keyBack = back;   // ESC / Retroceso (en partida el boton B del mando no saca al menu)
     if (this._edge('back', acc.back)) back = true;
+    const quit = this._edge('quit', acc.quit);   // Y / triangulo: salir al menu desde la pausa
     if (this._edge('pause', acc.pause)) pause = true;
     if (this._edge('select', acc.select)) fullscreen = true;
     if (this._edge('up', acc.up)) navUp = true;
@@ -196,6 +198,7 @@ const Controls = {
     this.prev._block = false;
 
     // controles tactiles
+    let touchBack = false;
     if (Touch.enabled) {
       const t = Touch.take();
       move += Touch.move;
@@ -205,7 +208,7 @@ const Controls = {
       if (t.dash) dash = true;
       if (t.melee) melee = true;
       if (t.pause) pause = true;
-      if (t.back) back = true;
+      if (t.back) { back = true; touchBack = true; }
       if (t.fire || t.jump || t.dash || t.melee) confirm = true;
       if (t.tap) confirm = true;
     }
@@ -221,6 +224,8 @@ const Controls = {
       melee,
       confirm,
       back,
+      backKey: keyBack || touchBack,   // atras sin contar el mando
+      quit,
       pause,
       fullscreen,
       winSize,
