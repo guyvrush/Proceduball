@@ -13,7 +13,7 @@ const Touch = {
   held: {},
 
   init() {
-    this.enabled = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
+    this.enabled = !!CFG.TOUCH;   // solo la version movil (no en PC ni Steam Deck)
     if (!this.enabled) return;
     const css = document.createElement('style');
     css.textContent = `

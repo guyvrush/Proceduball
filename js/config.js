@@ -241,7 +241,11 @@ CFG.autoOY = () => {
   return Math.min(30, Math.max(0, Math.round((CFG.W / a - CFG.H) / 4) * 2));
 };
 // en pantallas tactiles (movil) el formato siempre es automatico
-CFG.TOUCH = (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
+// Version movil = pantalla tactil Y abierta desde la web (GitHub Pages / artifact).
+// En PC y Steam Deck los lanzadores sirven el juego en localhost: ahi siempre mando/teclado,
+// aunque la Deck tenga pantalla tactil, y nunca marcos laterales.
+CFG.LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:';
+CFG.TOUCH = !CFG.LOCAL && (navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(pointer: coarse)').matches;
 if (CFG.TOUCH) CFG.ASPECT = 'auto';
 CFG.OY = (() => {
   if (CFG.ASPECT === '16:10') return 30;
@@ -264,7 +268,7 @@ CFG.autoOX = () => {
   if (!(a > 1.8)) return 0;
   return Math.min(240, Math.max(0, Math.round((CFG.H * a - CFG.W) / 2)));
 };
-CFG.OX = CFG.ASPECT === 'auto' && CFG.OY === 0 ? CFG.autoOX() : 0;
+CFG.OX = CFG.TOUCH && CFG.OY === 0 ? CFG.autoOX() : 0;   // franjas laterales solo en el movil
 
 // En AUTO, si la ventana cambia de forma estando en el menu (p. ej. al pasar a
 // pantalla completa despues de cargar), se recarga para adaptar el formato.
@@ -274,6 +278,6 @@ window.addEventListener('resize', () => {
   CFG._rz = setTimeout(() => {
     const g = window.game;
     const inMenu = g && g.scene.isActive('Menu');
-    if (inMenu && !document.fullscreenElement && (CFG.autoOY() !== CFG.OY || (CFG.OY === 0 && Math.abs(CFG.autoOX() - CFG.OX) > 8))) location.reload();
+    if (inMenu && !document.fullscreenElement && (CFG.autoOY() !== CFG.OY || (CFG.TOUCH && CFG.OY === 0 && Math.abs(CFG.autoOX() - CFG.OX) > 8))) location.reload();
   }, 600);
 });
