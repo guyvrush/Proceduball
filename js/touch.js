@@ -17,7 +17,7 @@ const Touch = {
     if (!this.enabled) return;
     const css = document.createElement('style');
     css.textContent = `
-      #tc{position:fixed;inset:0;z-index:10;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:Consolas,monospace}
+      #tc{position:fixed;top:0;bottom:0;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);z-index:10;pointer-events:none;user-select:none;-webkit-user-select:none;font-family:Consolas,monospace}
       #tc.hide .g{display:none}
       #tc .zone{position:absolute;pointer-events:auto;touch-action:none}
       #tc .btn svg{width:62%;height:62%;pointer-events:none}
