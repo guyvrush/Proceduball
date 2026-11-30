@@ -42,11 +42,10 @@ const Touch = {
     root.innerHTML = `
       <div class="zone g" id="tcMove" style="left:0;top:0;width:50%;height:100%"></div>
       <div class="zone g" id="tcAim" style="right:0;top:0;width:50%;height:100%"></div>
-      <div class="hint g" id="tcHint" style="left:0;right:0;bottom:8px;text-align:center;font-size:13px">pulgar izquierdo: moverte · pulgar derecho: apuntar y disparar</div>
-      <div class="btn g" id="tcFire"  style="right:92px;bottom:148px;width:62px;height:62px"><svg viewBox="0 0 40 40"><path d="M20 4 L28 14 H23 V24 H17 V14 H12 Z" fill="#fff"/><path d="M20 26 q-4 3 0 6 q4 3 0 6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></div>
-      <div class="btn g" id="tcJump"  style="right:88px;bottom:14px;width:70px;height:70px"><svg viewBox="0 0 40 40"><path d="M8 22 L20 10 L32 22" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 32 L20 20 L32 32" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/></svg></div>
-      <div class="btn g" id="tcMelee" style="right:160px;bottom:78px;width:62px;height:62px"><svg viewBox="0 0 40 40"><path d="M9 33 L13 29" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M14 28 L33 7 L30 16 L17 30 Z" fill="#fff"/><path d="M11 25 L19 33" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></div>
-      <div class="btn g" id="tcDash"  style="right:16px;bottom:78px;width:62px;height:62px"><svg viewBox="0 0 40 40"><path d="M16 12 L30 20 L16 28 Z" fill="#fff"/><path d="M5 14 H13 M3 20 H13 M5 26 H13" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M6 33 H34" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/></svg></div>
+      <div class="hint g" id="tcHint" style="left:0;right:0;bottom:8px;text-align:center;font-size:13px">pulgar izquierdo: moverte · desliza a la derecha: disparar hacia ahí (toque: vertical)</div>
+      <div class="btn g" id="tcJump"  style="right:14px;bottom:14px;width:78px;height:78px"><svg viewBox="0 0 40 40"><circle cx="21" cy="6.5" r="3.6" fill="#fff"/><path d="M20 11 L19 21" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M20 13 L13 8 M20 13 L27 8" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M19 21 L13 25 L15 30 M19 21 L25 25 L24 30" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 35 H29" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".5"/></svg></div>
+      <div class="btn g" id="tcMelee" style="right:104px;bottom:22px;width:66px;height:66px"><svg viewBox="0 0 40 40"><path d="M30 5 L35 5 L35 10 L17 28 L12 23 Z" fill="#fff"/><path d="M9 21 L19 31" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M13 27 L6 34" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></svg></div>
+      <div class="btn g" id="tcDash"  style="right:20px;bottom:104px;width:66px;height:66px"><svg viewBox="0 0 40 40"><circle cx="11" cy="15" r="3.6" fill="#fff"/><path d="M13 19 L20 26" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M14 20 L8 25" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M20 26 L33 27 M20 26 L27 30 L33 31" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 33 H37" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".6"/><path d="M2 21 H6 M1 26 H5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg></div>
       <div class="btn g" id="tcPause" style="left:50%;top:6px;margin-left:90px;width:40px;height:40px"><svg viewBox="0 0 40 40"><rect x="11" y="9" width="6" height="22" rx="2" fill="#fff"/><rect x="23" y="9" width="6" height="22" rx="2" fill="#fff"/></svg></div>
       <div class="btn" id="tcBack" style="left:50%;top:6px;margin-left:140px;width:40px;height:40px;display:none"><svg viewBox="0 0 40 40"><path d="M6 20 L20 8 L34 20" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 18 V32 H29 V18" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/></svg></div>
       <div class="ring" id="tcRing"></div><div class="knob" id="tcKnob"></div>
@@ -60,7 +59,7 @@ const Touch = {
       const up = () => { this.held[name] = false; el.classList.remove('on'); };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
     };
-    btn('tcFire', 'fire'); btn('tcJump', 'jump'); btn('tcMelee', 'melee'); btn('tcDash', 'dash');
+    btn('tcJump', 'jump'); btn('tcMelee', 'melee'); btn('tcDash', 'dash');
     btn('tcPause', 'pause'); btn('tcBack', 'back');
 
     // stick flotante
@@ -92,9 +91,46 @@ const Touch = {
       zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
     };
     stick('tcMove', 'tcRing', 'tcKnob', (x) => { this.move = Math.abs(x) < 0.25 ? 0 : Phaser.Math.Clamp(x * 1.3, -1, 1); }, () => { this.move = 0; });
-    stick('tcAim', 'tcRing2', 'tcKnob2', (x, y) => {
-      this.aim = Math.hypot(x, y) > 0.35 ? { x, y: Math.min(y, 0.3) } : null;
-    }, (tap) => { this.aim = null; if (tap) this.edges.fire = true; });   // toque corto: disparo vertical
+    this.gesture(document.getElementById('tcAim'));
+  },
+
+  // Zona derecha: deslizar el dedo dispara en esa direccion (un disparo por gesto);
+  // un toque corto, disparo vertical. Deja una estela breve para ver el gesto.
+  gesture(zone) {
+    let id = null, ox = 0, oy = 0, done = false;
+    const trail = (x0, y0, x1, y1) => {
+      const d = document.createElement('div');
+      const len = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
+      d.style.cssText = `position:fixed;left:${x0}px;top:${y0 - 3}px;width:${len}px;height:6px;border-radius:3px;` +
+        `background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85));transform-origin:0 50%;` +
+        `transform:rotate(${ang}rad);pointer-events:none;z-index:11;transition:opacity .35s;`;
+      document.body.appendChild(d);
+      requestAnimationFrame(() => { d.style.opacity = '0'; });
+      setTimeout(() => d.remove(), 400);
+    };
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (id !== null) return;
+      id = e.pointerId; ox = e.clientX; oy = e.clientY; done = false;
+      this.edges.tap = true;
+      try { zone.setPointerCapture(id); } catch (err) { /* sin captura */ }
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id || done) return;
+      const dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy);
+      if (d < 26) return;
+      done = true;
+      // solo hacia arriba o a los lados: un gesto hacia abajo dispara casi en horizontal
+      this.edges.fire = true;
+      this.edges.aim = { x: dx / d, y: Math.min(dy / d, 0.3) };
+      trail(ox, oy, e.clientX, e.clientY);
+    });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (!done) this.edges.fire = true;   // toque corto: disparo vertical
+    };
+    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   },
 
   setMode(mode) {

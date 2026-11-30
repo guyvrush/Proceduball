@@ -199,8 +199,8 @@ const Controls = {
     if (Touch.enabled) {
       const t = Touch.take();
       move += Touch.move;
-      if (Touch.aim) { aim = Touch.aim; fire = true; }   // apuntar con el pulgar dispara solo
       if (t.fire) fire = true;
+      if (t.aim) aim = t.aim;   // gesto de deslizar: dispara en esa direccion
       if (t.jump) jump = true;
       if (t.dash) dash = true;
       if (t.melee) melee = true;
