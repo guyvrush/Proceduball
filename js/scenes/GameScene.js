@@ -21,10 +21,7 @@ class GameScene extends Phaser.Scene {
     // franja frontal de suelo: el jugador camina sobre ella
     this.ground = this.add.image(-CFG.OX, CFG.FLOOR - 4, this.extTexture(CFG.GROUND, 0, 1)).setOrigin(0).setScale(2).setDepth(-1);
     // en pantallas anchas: las franjas de los lados (fuera de la zona de juego) algo oscurecidas
-    if (CFG.OX > 0) {
-      for (const x of [-CFG.OX, CFG.W]) this.add.rectangle(x, -CFG.OY, CFG.OX, CFG.H + 2 * CFG.OY, 0x05060c, 0.45).setOrigin(0).setDepth(-0.5);
-      for (const x of [-2, CFG.W]) this.add.rectangle(x, -CFG.OY, 2, CFG.H + 2 * CFG.OY, 0x000000, 0.5).setOrigin(0).setDepth(-0.5);
-    }
+    if (CFG.OX > 0) this.makeBezel();
     this.ballSprs = [];   // sprites reutilizables para dibujar las bolas
     this.g = this.add.graphics().setDepth(0);      // fondo liso, bolas, arpon
     this.fx = this.add.graphics().setDepth(8);     // particulas
@@ -171,6 +168,30 @@ class GameScene extends Phaser.Scene {
   hideIntro() {
     for (const o of this.introObjs || []) o.destroy();
     this.introObjs = null;
+  }
+
+  // Marcos laterales tipo recreativa / emulador retro para pantallas anchas (movil):
+  // trozos de la ilustracion del menu a cada lado y un filo dorado junto a la zona de juego
+  makeBezel() {
+    const ox = CFG.OX, H = CFG.H + 2 * CFG.OY, y0 = -CFG.OY;
+    const tex = this.textures.get('menu_bg').getSourceImage();
+    const sc = H / tex.height;                 // la ilustracion ocupa todo el alto
+    const cw = ox / sc;                         // ancho del recorte en pixeles de la textura
+    const left = this.add.image(-ox, y0, 'menu_bg').setOrigin(0).setScale(sc).setDepth(8.5);
+    left.setCrop(0, 0, cw, tex.height);
+    const right = this.add.image(CFG.W + ox - tex.width * sc, y0, 'menu_bg').setOrigin(0).setScale(sc).setDepth(8.5);
+    right.setCrop(tex.width - cw, 0, cw, tex.height);
+    for (const im of [left, right]) im.setTint(0xb8b0c8);   // algo apagados para no distraer
+    const g = this.add.graphics().setDepth(8.6);
+    // sombra hacia el centro, filo oscuro y linea dorada en el borde de la zona de juego
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle(0x000000, 0.045 * (14 - i));
+      g.fillRect(-1 - i - 1, y0, 1, H);
+      g.fillRect(CFG.W + i + 1, y0, 1, H);
+    }
+    g.fillStyle(0x0b0e14, 1).fillRect(-6, y0, 6, H).fillRect(CFG.W, y0, 6, H);
+    g.fillStyle(0xffd23f, 1).fillRect(-4, y0, 2, H).fillRect(CFG.W + 2, y0, 2, H);
+    g.fillStyle(0x8a5a10, 1).fillRect(-2, y0, 1, H).fillRect(CFG.W + 1, y0, 1, H);
   }
 
   // Copia de una textura alargada OY/2 px por arriba (top) y/o por abajo (bottom)
