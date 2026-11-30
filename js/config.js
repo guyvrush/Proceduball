@@ -250,13 +250,19 @@ CFG.OY = (() => {
 })();
 // Pantallas mas alargadas que 16:9 (moviles como el iPhone 14 Pro, ~19.5:9): el juego
 // sigue midiendo 960 de ancho y se anade una franja de OX px a cada lado con el fondo prolongado.
+// Medidas reales del hueco donde se dibuja el juego (en el movil puede no coincidir con la pantalla)
+CFG.viewSize = () => {
+  const el = document.getElementById('game');
+  const r = el ? el.getBoundingClientRect() : null;
+  const w = (r && r.width) || document.documentElement.clientWidth || window.innerWidth;
+  const h = (r && r.height) || document.documentElement.clientHeight || window.innerHeight;
+  return { w, h };
+};
 CFG.autoOX = () => {
-  let a = window.innerWidth / Math.max(1, window.innerHeight);
-  if (screen.width && screen.height && window.innerWidth >= screen.width * 0.9 && window.innerHeight >= screen.height * 0.85) {
-    a = Math.max(a, Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height));
-  }
+  const v = CFG.viewSize();
+  const a = v.w / Math.max(1, v.h);
   if (!(a > 1.8)) return 0;
-  return Math.min(220, Math.max(0, Math.round((CFG.H * a - CFG.W) / 4) * 2));
+  return Math.min(240, Math.max(0, Math.round((CFG.H * a - CFG.W) / 2)));
 };
 CFG.OX = CFG.ASPECT === 'auto' && CFG.OY === 0 ? CFG.autoOX() : 0;
 
@@ -268,6 +274,6 @@ window.addEventListener('resize', () => {
   CFG._rz = setTimeout(() => {
     const g = window.game;
     const inMenu = g && g.scene.isActive('Menu');
-    if (inMenu && !document.fullscreenElement && (CFG.autoOY() !== CFG.OY || (CFG.OY === 0 && CFG.autoOX() !== CFG.OX))) location.reload();
+    if (inMenu && !document.fullscreenElement && (CFG.autoOY() !== CFG.OY || (CFG.OY === 0 && Math.abs(CFG.autoOX() - CFG.OX) > 8))) location.reload();
   }, 600);
 });

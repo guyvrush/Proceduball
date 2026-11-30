@@ -22,4 +22,13 @@ window.game = new Phaser.Game({
   window.addEventListener('orientationchange', later);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', later);
   later();
+  // en el movil, si al terminar de abrirse el hueco tiene otra forma, se recarga una vez para adaptarse
+  if (CFG.TOUCH) setTimeout(() => {
+    let n = 0; try { n = Number(sessionStorage.getItem('burbujas.refit') || 0); } catch (e) {}
+    const inMenu = game.scene.isActive('Menu') || game.scene.isActive('Boot');
+    if (n < 2 && inMenu && CFG.OY === 0 && Math.abs(CFG.autoOX() - CFG.OX) > 8) {
+      try { sessionStorage.setItem('burbujas.refit', String(n + 1)); } catch (e) {}
+      location.reload();
+    }
+  }, 900);
 }
