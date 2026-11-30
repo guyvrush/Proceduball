@@ -1,0 +1,8 @@
+// Generado. Personaje en dos capas al andar: piernas (legs0-7, hip = altura de
+// la cadera) y torso (tor0-5 apuntando, torw sin apuntar; base = fila que va
+// sobre la cadera).
+// Punto de apoyo (ox, en px desde la izquierda mirando a la derecha),
+// boca del canon (muzzle, relativa a los pies o a la cadera) y desplazamiento vertical (yoff).
+const SPRITE_META = {"legs0":{"ox":11.0,"hip":39},"legs1":{"ox":10.5,"hip":39},"legs2":{"ox":11.0,"hip":39},"legs3":{"ox":16.5,"hip":39},"legs4":{"ox":16.0,"hip":39},"legs5":{"ox":10.0,"hip":39},"legs6":{"ox":9.5,"hip":39},"legs7":{"ox":16.5,"hip":39},"tor0":{"ox":20.0,"base":43,"muzzle":[28.5,-30.0]},"aim0":{"ox":20.0,"muzzle":[28.5,-69.0]},"tor1":{"ox":20.5,"base":43,"muzzle":[27.0,-35.0]},"aim1":{"ox":20.5,"muzzle":[27.0,-74.0]},"tor2":{"ox":20.5,"base":44,"muzzle":[22.0,-44.0]},"aim2":{"ox":20.5,"muzzle":[22.0,-83.0]},"tor3":{"ox":20.5,"base":52,"muzzle":[18.0,-50.0]},"aim3":{"ox":20.5,"muzzle":[18.0,-89.0]},"tor4":{"ox":20.5,"base":57,"muzzle":[9.0,-57.0]},"aim4":{"ox":20.5,"muzzle":[9.0,-96.0]},"tor5":{"ox":20.5,"base":63,"muzzle":[0.0,-63.0]},"aim5":{"ox":20.5,"muzzle":[0.0,-102.0]},"torw":{"ox":20.7,"base":44},"back0":{"ox":31.0,"muzzle":[-0.5,-103]},"back1":{"ox":31.0,"muzzle":[-0.5,-103]},"jump":{"ox":29.0},"land":{"ox":32.43},"dead":{"ox":50.0,"yoff":5},"dash0":{"ox":27.0},"dash1":{"ox":27.5},"dash2":{"ox":38.5},"dash3":{"ox":31.5},"dash4":{"ox":23.5},"slash0":{"ox":29.4},"slash1":{"ox":34.6},"slash2":{"ox":49.4},"slash3":{"ox":27.7}};
+// angulos (grados sobre la horizontal) de los sprites aim0..aim5; 90 = de espaldas
+const AIM_ANGLES = [0.9, 12.5, 32.5, 43.8, 55.0, 77.2, 90];

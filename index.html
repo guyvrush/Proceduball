@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Procedu Ball">
+  <meta name="theme-color" content="#0b0e14">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="icon" href="assets/icon-192.png">
+  <title>Procedu Ball</title>
+  <style>
+    /* todo fijo a la pantalla: nada se desplaza ni rebota al arrastrar el dedo */
+    html, body { margin: 0; position: fixed; inset: 0; background: #000; overflow: hidden; overscroll-behavior: none; }
+    #game { position: fixed; inset: 0; }
+    body { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    canvas { display: block; }
+    /* sin puntero del raton: el juego se maneja con mando o teclado */
+    html, body, canvas, #game { cursor: none !important; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <script>
+    // en el movil, arrastrar el dedo no debe mover la pagina
+    document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+  </script>
+  <script>
+    // Si el navegador no deja guardar (p. ej. dentro de otra pagina), se guarda en memoria
+    (function () {
+      try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); return; } catch (e) {}
+      const m = {};
+      const st = { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; }, clear: () => { for (const k in m) delete m[k]; } };
+      try { Object.defineProperty(window, 'localStorage', { value: st, configurable: true }); } catch (e) {}
+      try { Object.defineProperty(window, 'sessionStorage', { value: st, configurable: true }); } catch (e) {}
+    })();
+  </script>
+  <script src="lib/phaser.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/touch.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/window.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/scenes/BootScene.js"></script>
+  <script src="js/scenes/MenuScene.js"></script>
+  <script src="js/scenes/PadSetupScene.js"></script>
+  <script src="js/scenes/GameScene.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

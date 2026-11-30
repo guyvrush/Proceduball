@@ -1,0 +1,34 @@
+// Carga de sprites. Todos estan en assets/sprites/<nombre>.png
+const SPRITES = [
+  'idle0', 'hurt', 'win', 'dead', 'back0', 'back1', 'jump', 'land', 'dash0', 'dash1', 'dash2', 'dash3', 'dash4', 'slash0', 'slash1', 'slash2', 'slash3', 'minion0', 'minion1', 'minion2', 'minion3', 'waiter0', 'waiter1', 'waiter2', 'waiter3', 'citb0_0', 'citb0_1', 'citb0_2', 'citb1_0', 'citb1_1', 'citb1_2', 'citb2_0', 'citb2_1', 'citb2_2', 'citb3_0', 'citb3_1', 'citb3_2', 'citb4_0', 'citb4_1', 'citb4_2', 'cit0_0', 'cit0_1', 'cit0_2', 'cit1_0', 'cit1_1', 'cit1_2', 'cit2_0', 'cit2_1', 'cit2_2', 'cit3_0', 'cit3_1', 'cit3_2', 'cit4_0', 'cit4_1', 'cit4_2',
+  'boss0', 'boss1', 'boss2', 'boss3',
+  'flame0', 'flame1', 'flame2', 'flame3',
+  'fireL0', 'fireL1', 'fireL2', 'fireS0', 'fireS1', 'fireS2',
+  'breath1', 'breath2', 'bg_act1', 'bg_act2', 'bg_act2_front', 'ground', 'face', 'face_hurt', 'heart', 'heart_empty',
+  'ball0', 'ball1', 'ball2', 'ball3', 'boss_rage', 'burn', 'menu_bg', 'logo',
+];
+for (let k = 0; k < 6; k++) SPRITES.push('aim' + k, 'tor' + k);
+for (let i = 0; i < 8; i++) SPRITES.push('legs' + i);
+SPRITES.push('torw');
+for (const row of ['f']) for (let v = 0; v < 5; v++) for (const p of ['sit', 'lean', 'arms', 'fist']) SPRITES.push('w' + row + v + '_' + p);
+
+class BootScene extends Phaser.Scene {
+  constructor() {
+    super('Boot');
+  }
+
+  preload() {
+    const t = this.add.text(CFG.W / 2, CFG.H / 2 + CFG.OY, 'CARGANDO...', {
+      fontFamily: 'Consolas, "Courier New", monospace', fontSize: '22px', color: '#9aa4b2',
+    }).setOrigin(0.5);
+    this.load.on('progress', (v) => t.setText('CARGANDO... ' + Math.round(v * 100) + '%'));
+    for (const k of SPRITES) this.load.image(k, 'assets/sprites/' + k + '.png');
+    for (const k of ['music_menu', 'music_level', 'music_boss']) this.load.audio(k, 'assets/audio/' + k + '.mp3');
+    for (const k of ['sfx_shot', 'sfx_pop', 'sfx_fire', 'sfx_move', 'sfx_accept', 'sfx_start', 'sfx_hurt', 'sfx_heart', 'sfx_dash', 'sfx_slash']) this.load.audio(k, 'assets/audio/' + k + '.wav');
+  }
+
+  create() {
+    WindowSize.restore();
+    this.scene.start('Menu');
+  }
+}
