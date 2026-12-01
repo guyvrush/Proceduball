@@ -84,7 +84,7 @@ class MenuScene extends Phaser.Scene {
     if (!CFG.BETA) return 1;   // la version oficial se juega fase a fase desde el principio
     let v = Number(localStorage.getItem('burbujas.startAt'));
     if (!v && localStorage.getItem('burbujas.demoBoss') === '1') v = CFG.BOSS_EVERY;
-    return [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2].includes(v) ? v : 1;
+    return [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2, CFG.BOSS_EVERY * 2 + 1].includes(v) ? v : 1;
   }
 
   isFull() {
@@ -172,7 +172,7 @@ class MenuScene extends Phaser.Scene {
       this.time.delayedCall(300, () => location.reload());
       return;
     } else if (opt === 2) {
-      const opts = [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2];
+      const opts = [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2, CFG.BOSS_EVERY * 2 + 1];
       const i = opts.indexOf(this.startAt());
       localStorage.setItem('burbujas.startAt', String(opts[(i + (dir || 1) + opts.length) % opts.length]));
     } else if (opt === 3) {

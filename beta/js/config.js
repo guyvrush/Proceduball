@@ -144,6 +144,8 @@ const CFG = {
       { x: 606, y: 472, type: 'citizen', c: 2, back: true },
       { x: 840, y: 472, type: 'citizen', c: 0, back: true, flip: true },
     ] },
+    // Acto 3: el estadio (de momento solo en la beta). ground: franja de cesped propia
+    { bg: 'bg_act3', ground: 'ground_act3', workerScale: 1, workers: [] },
   ],
   // px desde la izquierda hasta la espalda de cada cliente sentado (punto que va sobre la silla)
   CITIZEN_OX: [4.9, 5.8, 6.0, 6.6, 6.6],
@@ -268,6 +270,7 @@ function levelBalls(n) {
 // Formato elegido en OPCIONES: 'auto' (segun la ventana), '16:9' o '16:10'.
 // Version beta: selector de fase en opciones y marca BETA en el menu. La oficial se juega fase a fase.
 CFG.BETA = window.CHANNEL === 'beta';
+if (CFG.BETA) CFG.DEMO_LAST_ACT = 3;   // la beta ya sigue al acto 3 (en construccion)
 
 CFG.ASPECT = (() => { try { return localStorage.getItem('burbujas.aspect') || 'auto'; } catch (e) { return 'auto'; } })();
 CFG.autoOY = () => {

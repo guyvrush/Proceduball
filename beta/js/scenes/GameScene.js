@@ -230,6 +230,9 @@ class GameScene extends Phaser.Scene {
     if (this.bgAct === act) return;
     this.bgAct = act;
     if (this.bgInfo) this.bg.setTexture(this.extTexture(act.bg, 1, 0));
+    // franja de suelo: la del acto (cesped del estadio) o la general
+    const gk = this.bgInfo && act.ground && this.textures.exists(act.ground) ? act.ground : CFG.GROUND;
+    this.ground.setTexture(this.extTexture(gk, 0, 1));
     // partes de las sillas que tapan a los clientes sentados
     if (this.bgFront) { this.bgFront.destroy(); this.bgFront = null; }
     if (this.bgInfo && act.front && this.textures.exists(act.front)) {
