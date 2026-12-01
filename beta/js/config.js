@@ -51,7 +51,7 @@ const CFG = {
       title: '¡A PUÑETAZO LIMPIO!',
       text: 'Devuélvele sus balones a golpes.\nPuños: B · CÍRCULO · tecla B',
       touchText: 'Devuélvele sus balones a golpes\ncon el botón del puño.',
-      icons: [{ key: 'combo2', label: 'PUÑO' }, { key: 'fball0', label: 'BALÓN', h: 48 }, { key: 'combo10', label: 'PATADA' }],
+      icons: [{ key: 'combo2', label: 'PUÑO' }, { key: 'fball0', label: 'BALÓN', h: 52 }],
     },
   },
 
@@ -176,7 +176,7 @@ const CFG = {
     [3],
     [2, 2],
     [3],          // 2-2: una sola bola azul (y los minions)
-    [3, 3],
+    [3],          // 3-1: una bola azul (y balones de practica)
     [3, 3, 2],
   ],
 
@@ -247,14 +247,24 @@ const CFG = {
     VOMIT: [0.15, 0.35, 0.45, 0.35, 0.3, 0.45],   // duracion de cada frame del vomito (v0..v5)
     MAX_BALLS: 4,
     BALL_SPEED: 330,
-    BALL_SCALE: 2.2,
-    BALL_R: 21,               // radio del balon en pantalla
+    BALL_SCALE: 2.42,
+    BALL_R: 23,               // radio del balon en pantalla
     DEFLECT_SPEED: 1.35,      // al devolverlo va mas rapido, directo al boss
     DEFLECT_DMG: 5,           // 10% de la vida
     SHOT_DMG: 1,              // 2% de la vida
     MARGIN: 80,
     POINTS_HIT: 10,
     POINTS_KILL: 4000,
+    // Trampas que vomita en vez de un balon (cada vez mas a menudo segun pierde vida):
+    // bomba TLU (si la golpeas te explota; si no, explota a los 3 s), viga "Lamas" (cae de
+    // pie y vuelca hacia ti: apartate con un dash) y radiocasete (ondas a ras de suelo: salta).
+    TRAPS: {
+      CHANCE: [0.2, 0.55],    // probabilidad de trampa con toda la vida -> casi sin vida
+      KINDS: ['bomb', 'beam', 'radio'],
+      BOMB: { FUSE: 3, RADIUS: 85, SCALE: 2, GRAVITY: 900 },
+      BEAM: { LEN: 240, SCALE: 2, OUT: 0.8, STAND: 0.55, TOPPLE: 0.7, LIE: 1.0, GRAVITY: 1400 },
+      RADIO: { SCALE: 2, WAVES: 3, EVERY: 0.85, SPEED: 330, WAVE_H: 34, GRAVITY: 900 },
+    },
   },
 
   // Punetazos y patadas (desde el acto 3): B del mando / circulo / tecla B.
@@ -267,7 +277,7 @@ const CFG = {
       { frames: ['combo6', 'combo7', 'combo8'], dur: [0.05, 0.11, 0.07], hit: 1, REACH: 50, TOP: 74, BOT: 38 },
       { frames: ['combo9', 'combo10', 'combo11'], dur: [0.08, 0.15, 0.09], hit: 1, REACH: 66, TOP: 86, BOT: 16, finisher: true },
     ],
-    AIR: { frames: ['fist_a'], dur: [0.32], hit: 0, REACH: 48, TOP: 80, BOT: -6 },
+    AIR: { frames: ['combo9', 'combo10'], dur: [0.06, 0.28], hit: 1, REACH: 64, TOP: 80, BOT: -6 },   // en el aire: siempre patada
     COMBO: 0.35,              // tiempo para encadenar el siguiente golpe
     BUFFER: 0.3,              // una pulsacion durante el golpe se guarda para el siguiente
     COOLDOWN: 0.15,           // tras la patada final
@@ -277,10 +287,17 @@ const CFG = {
   // Malabares con los balones del boss: cada golpe lo congela en el aire un momento; si
   // sigues el combo le vuelves a dar. Al soltarlo (o con la patada final) sale disparado
   // hacia el boss, mas rapido cuantos mas golpes lleve.
+  // Balones de practica en fases sin boss (para aprender a devolverlos)
+  FBALL_WAVES: {
+    '3-1': { EVERY: [5, 8], MAX: 2, FIRST: 3 },
+  },
+
   JUGGLE: {
     HOLD: 0.45,               // lo que se queda congelado tras cada golpe
     LAUNCH_BASE: 1.35,        // velocidad de salida (x velocidad normal del balon)
     LAUNCH_PER_HIT: 0.3,      // + esto por cada golpe extra
+    AIM_MAX: 0.55,            // autoapuntado: como mucho se desvia esto (rad) de la direccion del golpe
+    UP: -0.12,                // sin objetivo delante sale un pelin hacia arriba
     HIT_POINTS: 100,
     CHAIN_TIME: 3,            // segundos para enlazar el multiplicador con otro golpe
     BONUS_TIME: 10,           // luego multiplica tus puntos durante este rato
