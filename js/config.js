@@ -113,8 +113,8 @@ const CFG = {
     // total). Una bola solo se divide si al hacerlo no se pasa del tope.
     CAP: 4,                   // tope en la fase 1
     CAP_PER_LEVEL: 1,         // +1 en cada fase
-    SIZES: [1, 2, 3],         // tamanos que hacen mitosis: todas menos las amarillas (0)
-    SIZES_BY_ACT: { 1: [2, 3] },   // acto 1: solo las azules y las rojas (las verdes ya no)
+    SIZES: [2, 3],            // tamanos que hacen mitosis: solo las azules y las rojas
+    SIZES_BY_ACT: {},         // excepciones por acto (p. ej. { 3: [1, 2, 3] })
     GAP: 3,                   // s minimos entre dos mitosis
   },
 
