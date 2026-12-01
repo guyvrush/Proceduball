@@ -58,7 +58,11 @@ class MenuScene extends Phaser.Scene {
     this.padText = this.add.text(RX, 514, '', { ...font, fontSize: '12px', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
 
     const ver = this.add.text(CFG.W + CFG.OX - 8, CFG.H + CFG.OY - 6, '', { ...font, fontSize: '12px', color: '#c4ccd8', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 1);
-    fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText('v' + j.version)).catch(() => {});
+    if (CFG.BETA) {
+      ver.setColor('#ffb347');
+      this.add.text(-CFG.OX + 14, -CFG.OY + 10, 'BETA', { ...font, fontSize: '22px', color: '#1a1a1a', backgroundColor: '#ff8c1e', padding: { x: 8, y: 3 } }).setDepth(50);
+    }
+    fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText((CFG.BETA ? 'BETA ' : '') + 'v' + j.version)).catch(() => {});
 
     Music.play(this, 'music_menu');
     this.starting = false;
@@ -77,6 +81,7 @@ class MenuScene extends Phaser.Scene {
 
   // Nivel en el que empieza la partida (opcion EMPEZAR EN): 1-1, boss del acto 1 o 2-1
   startAt() {
+    if (!CFG.BETA) return 1;   // la version oficial se juega fase a fase desde el principio
     let v = Number(localStorage.getItem('burbujas.startAt'));
     if (!v && localStorage.getItem('burbujas.demoBoss') === '1') v = CFG.BOSS_EVERY;
     return [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2].includes(v) ? v : 1;
@@ -87,17 +92,26 @@ class MenuScene extends Phaser.Scene {
   }
 
   items() {
-    if (this.page === 'main') return Touch.enabled ? ['EMPEZAR', 'OPCIONES'] : ['EMPEZAR', 'OPCIONES', 'SALIR'];
+    if (this.page === 'main') {
+      if (Touch.enabled) return this.optIds().length > 1 ? ['EMPEZAR', 'OPCIONES'] : ['EMPEZAR'];
+      return ['EMPEZAR', 'OPCIONES', 'SALIR'];
+    }
     if (this.page === 'players') return ['1 PLAYER', '2 PLAYER (BLOQUEADO)', 'VOLVER'];
-    // en el movil solo tiene sentido elegir la fase de inicio
-    if (Touch.enabled) return ['EMPEZAR EN: ' + (isBossLevel(this.startAt()) ? 'BOSS ' + actOf(this.startAt()) : actName(this.startAt())), 'VOLVER'];
-    return [
-      'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
-      'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
-      'EMPEZAR EN: ' + (isBossLevel(this.startAt()) ? 'BOSS ' + actOf(this.startAt()) : actName(this.startAt())),
-      'CONFIGURAR MANDO',
-      'VOLVER',
-    ];
+    const label = {
+      0: () => 'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
+      1: () => 'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
+      2: () => 'EMPEZAR EN: ' + (isBossLevel(this.startAt()) ? 'BOSS ' + actOf(this.startAt()) : actName(this.startAt())),
+      3: () => 'CONFIGURAR MANDO',
+      4: () => 'VOLVER',
+    };
+    return this.optIds().map((id) => label[id]());
+  }
+
+  // Opciones visibles: 0 pantalla, 1 formato, 2 empezar en (solo beta), 3 mando, 4 volver.
+  // En el movil solo tiene sentido elegir la fase de inicio.
+  optIds() {
+    const ids = Touch.enabled ? [2, 4] : [0, 1, 2, 3, 4];
+    return CFG.BETA ? ids : ids.filter((id) => id !== 2);
   }
 
   refresh() {
@@ -141,7 +155,7 @@ class MenuScene extends Phaser.Scene {
       return;
     }
     // opciones (en el movil la lista es mas corta: se traduce a la posicion de la lista completa)
-    const opt = Touch.enabled ? [2, 4][this.sel] : this.sel;
+    const opt = this.optIds()[this.sel];
     if (opt === 0) {
       if (!this.scale.isFullscreen) this.scale.once('fullscreenfailed', () => Toast.show('Pulsa F (o F11) para cambiar la pantalla', 2500));
       this.scale.toggleFullscreen();

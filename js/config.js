@@ -266,6 +266,9 @@ function levelBalls(n) {
 // Pantallas 16:10 (Steam Deck): el juego mide 960x540 pero se anade una franja
 // de OY px arriba y abajo para llenar la pantalla sin bandas negras.
 // Formato elegido en OPCIONES: 'auto' (segun la ventana), '16:9' o '16:10'.
+// Version beta: selector de fase en opciones y marca BETA en el menu. La oficial se juega fase a fase.
+CFG.BETA = window.CHANNEL === 'beta';
+
 CFG.ASPECT = (() => { try { return localStorage.getItem('burbujas.aspect') || 'auto'; } catch (e) { return 'auto'; } })();
 CFG.autoOY = () => {
   let a = window.innerWidth / Math.max(1, window.innerHeight);
