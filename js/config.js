@@ -36,6 +36,10 @@ const CFG = {
       text: 'Todas las bolas, excepto las AMARILLAS, hacen mitosis:\nsi tardas mucho en romperlas, se dividen en dos.\n\nRómpelas antes de que se multipliquen.',
       balls: true,
     },
+    '2-3': {
+      title: '¡CUIDADO CON EL CABEZÓN!',
+      text: 'Salta muy alto para caerte encima:\nmuévete en cuanto se agache.\n\nCuando revolotea nervioso es difícil acertarle,\npero cuando se queda flotando quieto es tu momento.\n\nY si se pone rojo haciendo fuerza... prepara la navaja.',
+    },
     '2-1': {
       title: '¡PELEA CUERPO A CUERPO!',
       text: 'Por el suelo vienen enemigos a por ti.\nAcaba con ellos a navajazos:\n\nX (Xbox)  ·  CUADRADO (PlayStation)  ·  tecla X\n\nEl golpe va hacia donde mires. Y ojo con las bolas...',
@@ -187,6 +191,35 @@ const CFG = {
     POINTS_HIT: 10,
     POINTS_KILL: 2000,
   },
+
+  // Boss del acto 2 (fase 2-3): la cabeza. Ciclo: vuela rapido de lado a lado -> flota
+  // buscando sitio -> 3 saltos pesados para caerte encima -> revolotea nervioso (dificil
+  // de acertar) -> se para flotando (vulnerable) -> vuelve a saltar. Cada 20% de vida
+  // que pierde hace fuerza y suelta un chorro de minions de peluche.
+  BOSS2: {
+    NAME: 'EL CABEZÓN',
+    HP: 40,
+    SCALE: 1.7,
+    Y: 235,                   // altura (de la barbilla) a la que vuela (la cabeza queda bajo la barra de vida)
+    DART_TIME: 1.8, DART_SPEED: 560,           // vuelo rapido de lado a lado
+    SEEK_TIME: 0.9,                            // flota buscando donde empezar
+    JUMPS: 3,
+    JUMP_HEIGHT: 330,         // altura de los saltos (px de pantalla)
+    JUMP_DX: 170,             // recorrido maximo en x por salto (va a por ti)
+    GRAVITY: 1500,
+    SQUASH_TIME: 0.16,        // agacharse antes de cada salto
+    IMPACT_HOLD: 0.14,        // se queda aplastado en el suelo
+    FLUTTER_TIME: 2.2, FLUTTER_SPEED: 420,     // revoloteo nervioso
+    REST_TIME: 2.4,                            // flota quieto: momento vulnerable
+    BREED_EVERY: 0.2,         // cada 20% de vida perdida se reproduce
+    BREED_MINIONS: 4,
+    MARGIN: 90,
+    POINTS_HIT: 10,
+    POINTS_KILL: 3000,
+    // tamano visible de cada frame (pixeles del sprite) para la caja de choque
+    DIMS: { j0: [80, 92], j1: [90, 80], j2: [75, 111], j3: [79, 105], j4: [78, 123], j5: [88, 58], p0: [76, 92], p1: [75, 92], p2: [76, 92], p3: [77, 92], p4: [79, 92] },
+  },
+  RUMBLE_STOMP: { ms: 450, weak: 1, strong: 1 },   // la cabeza cae al suelo
 
   // Bolas de fuego del boss: no se rompen; empiezan en tamano 1 (mediano)
   FIRE: {

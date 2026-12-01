@@ -100,7 +100,7 @@ class GameScene extends Phaser.Scene {
 
     if (isBossLevel(this.level)) {
       this.createBoss();
-      this.showBanner(actName(this.level), '¡JEFE! · ' + CFG.BOSS.NAME, 1.8);
+      this.showBanner(actName(this.level), '¡JEFE! · ' + this.boss.cfg.NAME, 1.8);
     } else {
       const sizes = levelBalls(this.level);
       this.refSize = Math.max(...sizes);
@@ -401,6 +401,7 @@ class GameScene extends Phaser.Scene {
     if (this.state === 'clear') {
       this.timer -= dt;
       if (this.boss) this.updateBoss(dt, time);
+      if (this.enemies.length) this.updateEnemies(dt, time);   // los minions reventando
       if (this.timer <= 0) { this.level++; this.startLevel(); }
       this.draw(time);
       return;
@@ -775,6 +776,7 @@ class GameScene extends Phaser.Scene {
   // Boss
   // --------------------------------------------------------------------------
   createBoss() {
+    if (actOf(this.level) === 2) { this.createHead(); return; }
     const B = CFG.BOSS;
     const spr = this.add.image(CFG.W / 2, -120, 'boss0').setScale(B.SCALE).setDepth(4);
     const flames = [-1, 1].map((side) => this.add.image(0, 0, 'flame0')
@@ -785,6 +787,7 @@ class GameScene extends Phaser.Scene {
       .setDepth(6)
       .setVisible(false));
     this.boss = {
+      kind: 'demon', cfg: B,
       spr, flames,
       x: CFG.W / 2, y: -120,
       hp: B.HP, max: B.HP,
@@ -811,6 +814,7 @@ class GameScene extends Phaser.Scene {
   }
 
   updateBoss(dt, time) {
+    if (this.boss.kind === 'head') { this.updateHead(dt, time); return; }
     const b = this.boss;
     const B = CFG.BOSS;
     b.t += dt;
@@ -941,6 +945,205 @@ class GameScene extends Phaser.Scene {
     });
   }
 
+  // --------------------------------------------------------------------------
+  // Boss del acto 2: la cabeza (b.y = barbilla, b.x = centro)
+  // --------------------------------------------------------------------------
+  createHead() {
+    const B = CFG.BOSS2;
+    const spr = this.add.image(CFG.W / 2, -40, 'boss2_j0').setOrigin(0.5, 124 / 128).setScale(B.SCALE).setDepth(4);
+    this.boss = {
+      kind: 'head', cfg: B, spr, flames: [],
+      x: CFG.W / 2, y: -40, vx: 0, vy: 0,
+      hp: B.HP, max: B.HP,
+      dir: Math.random() < 0.5 ? -1 : 1,
+      state: 'enter', t: 0, spat: false,
+      flash: 0, flameLen: 0, frame: 'j0',
+      jumps: 0, breeds: 0, pending: 0, spawned: 0,
+      tx: CFG.W / 2, ty: B.Y, retarget: 0,
+    };
+  }
+
+  headFloorY() { return CFG.FLOOR + 3; }
+
+  headEllipse() {
+    const b = this.boss, S = b.cfg.SCALE;
+    const d = b.cfg.DIMS[b.frame] || [80, 92];
+    return { x: b.x, y: b.y - d[1] * S / 2, rx: d[0] * S * 0.43, ry: d[1] * S * 0.46 };
+  }
+
+  // salto pesado: alto y con poco recorrido, apuntando a donde esta el jugador
+  headLaunch(vy) {
+    const b = this.boss, B = b.cfg;
+    const fy = this.headFloorY();
+    // tiempo hasta volver al suelo desde la altura actual
+    const T = (-vy + Math.sqrt(vy * vy + 2 * B.GRAVITY * Math.max(0, fy - b.y))) / B.GRAVITY;
+    const dx = Phaser.Math.Clamp(this.player.x - b.x, -B.JUMP_DX, B.JUMP_DX);
+    b.vy = vy;
+    b.vx = dx / Math.max(T, 0.2);
+    this.bossState('air');
+  }
+
+  headBreedable() {
+    const st = this.boss.state;
+    return st === 'dart' || st === 'seek' || st === 'flutter' || st === 'rest';
+  }
+
+  updateHead(dt, time) {
+    const b = this.boss, B = b.cfg;
+    b.t += dt;
+    if (b.flash > 0) b.flash -= dt;
+    const fy = this.headFloorY();
+    const xmin = B.MARGIN, xmax = CFG.W - B.MARGIN;
+    let frame = 'j0';
+    let shake = 0;
+    if (b.pending > 0 && this.headBreedable() && this.state === 'play') { b.pending--; b.spawned = 0; this.bossState('breed'); }
+
+    switch (b.state) {
+      case 'enter':
+        b.y = Phaser.Math.Linear(-40, B.Y, Phaser.Math.Easing.Cubic.Out(Math.min(b.t / 1.3, 1)));
+        frame = 'j3';
+        if (b.t >= 1.3) this.bossState('dart');
+        break;
+
+      case 'dart':
+        // vuela muy rapido de un lado a otro, arriba
+        b.x += b.dir * B.DART_SPEED * dt;
+        if (b.x < xmin) { b.x = xmin; b.dir = 1; }
+        if (b.x > xmax) { b.x = xmax; b.dir = -1; }
+        b.y = B.Y + Math.sin(b.t * 11) * 10;
+        frame = 'j3';
+        if (b.t >= B.DART_TIME) this.bossState('seek');
+        break;
+
+      case 'seek': {
+        // flota levemente buscando donde empezar (se acerca al jugador)
+        const k = Math.min(1, dt * 1.8);
+        b.x += (Phaser.Math.Clamp(this.player.x, xmin, xmax) - b.x) * k;
+        b.y += (B.Y - b.y) * k + Math.sin(b.t * 5) * 0.6;
+        frame = 'j0';
+        if (b.t >= (b.seekTime || B.SEEK_TIME)) { b.seekTime = 0; b.jumps = B.JUMPS; this.headLaunch(-220); }
+        break;
+      }
+
+      case 'squash':
+        b.y = fy;
+        frame = 'j1';
+        if (b.t >= B.SQUASH_TIME) {
+          if (b.jumps > 0) this.headLaunch(-Math.sqrt(2 * B.GRAVITY * B.JUMP_HEIGHT));
+          else { b.fromY = fy; this.bossState('rise'); }
+        }
+        break;
+
+      case 'air':
+        b.vy += B.GRAVITY * dt;
+        b.x = Phaser.Math.Clamp(b.x + b.vx * dt, xmin - 30, xmax + 30);
+        b.y += b.vy * dt;
+        frame = b.vy < -260 ? 'j2' : b.vy < 260 ? 'j3' : 'j4';
+        if (b.y >= fy) {
+          // impacto: se queda aplastado, tiembla toda la pantalla y vibra fuerte
+          b.y = fy; b.vy = 0; b.vx = 0;
+          b.jumps--;
+          this.cameras.main.shake(320, 0.02);
+          const r = CFG.RUMBLE_STOMP;
+          Controls.rumble(r.ms, r.weak, r.strong);
+          Sfx.play(this, 'sfx_hurt', 0.5);
+          for (let i = 0; i < 18; i++) this.particles.push({ x: b.x + Phaser.Math.Between(-80, 80), y: CFG.FLOOR - 2, vx: Phaser.Math.Between(-220, 220), vy: Phaser.Math.Between(-220, -50), life: 0.55, max: 0.55, color: Phaser.Utils.Array.GetRandom([0x8a7f74, 0x6b625a, 0xa39a90]), size: Phaser.Math.Between(3, 5) });
+          this.bossState('impact');
+        }
+        break;
+
+      case 'impact':
+        b.y = fy;
+        frame = 'j5';
+        if (b.t >= B.IMPACT_HOLD) this.bossState('squash');
+        break;
+
+      case 'rise':
+        b.y = Phaser.Math.Linear(b.fromY, B.Y, Phaser.Math.Easing.Quadratic.Out(Math.min(b.t / 0.55, 1)));
+        frame = b.t < 0.35 ? 'j2' : 'j3';
+        if (b.t >= 0.55) { b.retarget = 0; this.bossState('flutter'); }
+        break;
+
+      case 'flutter': {
+        // revolotea nervioso: cambia de rumbo cada poco, dificil de acertar
+        b.retarget -= dt;
+        if (b.retarget <= 0) {
+          b.tx = Phaser.Math.Between(xmin, xmax);
+          b.ty = B.Y + Phaser.Math.Between(-15, 60);
+          b.retarget = Phaser.Math.FloatBetween(0.18, 0.38);
+        }
+        const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy);
+        if (d > 4) { const v = Math.min(d, B.FLUTTER_SPEED * dt); b.x += dx / d * v; b.y += dy / d * v; }
+        frame = Math.floor(time / 90) % 2 ? 'j3' : 'j0';
+        shake = 2;
+        if (b.t >= B.FLUTTER_TIME) this.bossState('rest');
+        break;
+      }
+
+      case 'rest':
+        // flota casi quieto: el momento de darle
+        b.y += (B.Y + 40 - b.y) * Math.min(1, dt * 3);
+        b.y += Math.sin(b.t * 2.2) * 0.4;
+        frame = 'j0';
+        if (b.t >= B.REST_TIME) { b.seekTime = B.SEEK_TIME * 0.5; this.bossState('seek'); }
+        break;
+
+      case 'breed': {
+        // aprieta la cara, bizco y sudando... y brotan minions como de una fuente
+        const t = b.t;
+        frame = t < 0.15 ? 'p0' : t < 0.5 ? 'p1' : t < 1.8 ? (Math.floor(t / 0.08) % 2 ? 'p3' : 'p2') : 'p4';
+        if (t >= 0.5 && t < 1.8) {
+          shake = 2;
+          if (Math.random() < dt * 14) {
+            const side = Math.random() < 0.5 ? -1 : 1;
+            this.particles.push({ x: b.x + side * Phaser.Math.Between(40, 70), y: b.y - Phaser.Math.Between(90, 150), vx: side * Phaser.Math.Between(60, 160), vy: Phaser.Math.Between(-160, -40), life: 0.6, max: 0.6, color: Phaser.Utils.Array.GetRandom([0x9ad8ff, 0xd8f2ff]), size: 3 });
+          }
+        }
+        const due = t < 0.85 ? 0 : Math.min(B.BREED_MINIONS, 1 + Math.floor((t - 0.85) / 0.17));
+        while (b.spawned < due) {
+          b.spawned++;
+          this.spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9);
+          this.spark(b.x, b.y - 92 * B.SCALE * 0.9, 0xf6f1e4, 8);
+          Controls.rumble(80, 0.4, 0.2);
+        }
+        if (t >= 2.2) { b.seekTime = B.SEEK_TIME * 0.6; this.bossState('seek'); }
+        break;
+      }
+
+      case 'dead':
+        frame = 'p2';
+        shake = 3;
+        if (Math.random() < dt * 18) {
+          this.spark(b.x + Phaser.Math.Between(-60, 60), b.y - Phaser.Math.Between(20, 160), Phaser.Utils.Array.GetRandom([0xffd23f, 0xff7a1a, 0xffffff, 0xee4266]), 12);
+        }
+        b.spr.setAlpha(Math.max(0, 1 - b.t / 1.8));
+        b.y += 25 * dt;
+        if (b.t >= 1.8) {
+          this.destroyBoss();
+          this.clearEnemies();
+          if (CFG.DEMO_END_AFTER_BOSS && actOf(this.level) >= CFG.DEMO_LAST_ACT) this.endDemo(B.POINTS_KILL);
+          else this.levelCleared(B.POINTS_KILL);
+          return;
+        }
+        break;
+    }
+
+    b.frame = frame;
+    const sx = shake ? Phaser.Math.Between(-shake, shake) : 0;
+    b.spr.setTexture('boss2_' + frame).setPosition(Math.round(b.x + sx), Math.round(b.y));
+    if (b.flash > 0 || (b.state === 'dead' && Math.floor(time / 60) % 2)) b.spr.setTintFill(0xffffff);
+    else b.spr.clearTint();
+  }
+
+  // minion lanzado al aire desde la cabeza del boss (cae y se pone a andar)
+  spawnMinionFrom(x, y) {
+    const E = CFG.ENEMY;
+    const spr = this.add.image(x, y, 'minion0').setOrigin(0.5, 1).setDepth(4.5);
+    const vx = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(70, 230);
+    this.enemies.push({ x, dir: Math.sign(vx), hp: E.HP, spd: Phaser.Math.Between(E.SPEED[0], E.SPEED[1]), hurt: 0, kx: 0, walk: 0,
+      h: Math.max(1, CFG.FLOOR - y), vy: -Phaser.Math.Between(380, 540), vx, hopCd: 0.8, bob: 0, spr });
+  }
+
   bossState(s) {
     this.boss.state = s;
     this.boss.t = 0;
@@ -960,19 +1163,25 @@ class GameScene extends Phaser.Scene {
 
   // Caja de colision del boss: elipse centrada en la cara (sin las orejas)
   bossEllipse() {
+    if (this.boss.kind === 'head') return this.headEllipse();
     const c = this.bossPoint(36, 46);
     return { x: c.x, y: c.y, rx: 46, ry: 72 };
   }
 
   hitBoss() {
     const b = this.boss;
-    const B = CFG.BOSS;
+    const B = b.cfg;
     b.hp--;
     b.flash = 0.07;
     this.score += B.POINTS_HIT;
     if (Math.random() < 0.35) this.cheer(1);
     const r = CFG.RUMBLE_BOSS_HIT;
     Controls.rumble(r.ms, r.weak, r.strong);
+    if (b.kind === 'head' && b.hp > 0) {
+      // cada 20% de vida perdida: fase de reproducirse
+      const n = Math.floor((1 - b.hp / b.max) / B.BREED_EVERY + 1e-6);
+      if (n > b.breeds) { b.pending += n - b.breeds; b.breeds = n; }
+    }
     if (b.hp <= 0) {
       b.hp = 0;
       this.bossState('dead');
@@ -985,7 +1194,8 @@ class GameScene extends Phaser.Scene {
       this.fires = [];
       this.state = 'clear';
       this.timer = Infinity;    // lo cierra la animacion de muerte
-      this.showBanner('¡DEMONIO DERROTADO!', '');
+      this.showBanner('¡' + B.NAME + ' DERROTADO!', '');
+      for (const e of this.enemies) if (!e.dead) { e.dead = 1.05; e.spr.setAngle(0); }   // los minions revientan con el
       this.cheer(99);
       for (const w of this.workers) w.cheer = 2.6;
     }
@@ -1412,9 +1622,9 @@ class GameScene extends Phaser.Scene {
       h.fillStyle(0x000000).fillRect(x - 3, y - 3, w + 6, hh + 6);
       h.fillStyle(0x3a0d12).fillRect(x, y, w, hh);
       const frac = b.hp / b.max;
-      h.fillStyle(frac <= CFG.BOSS.RAGE_AT && Math.floor(time / 150) % 2 ? 0xff7a1a : 0xd81e3a).fillRect(x, y, Math.round(w * frac), hh);
+      h.fillStyle(frac <= (b.cfg.RAGE_AT || 0) && Math.floor(time / 150) % 2 ? 0xff7a1a : 0xd81e3a).fillRect(x, y, Math.round(w * frac), hh);
       h.fillStyle(0xffffff, 0.25).fillRect(x, y, Math.round(w * frac), 4);
-      this.hudBoss.setText(CFG.BOSS.NAME);
+      this.hudBoss.setText(b.cfg.NAME);
       this.hudLevel.setText('');
     } else {
       this.hudBoss.setText('');

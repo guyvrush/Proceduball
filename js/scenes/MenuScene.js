@@ -79,7 +79,7 @@ class MenuScene extends Phaser.Scene {
   startAt() {
     let v = Number(localStorage.getItem('burbujas.startAt'));
     if (!v && localStorage.getItem('burbujas.demoBoss') === '1') v = CFG.BOSS_EVERY;
-    return [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1].includes(v) ? v : 1;
+    return [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2].includes(v) ? v : 1;
   }
 
   isFull() {
@@ -90,11 +90,11 @@ class MenuScene extends Phaser.Scene {
     if (this.page === 'main') return Touch.enabled ? ['EMPEZAR', 'OPCIONES'] : ['EMPEZAR', 'OPCIONES', 'SALIR'];
     if (this.page === 'players') return ['1 PLAYER', '2 PLAYER (BLOQUEADO)', 'VOLVER'];
     // en el movil solo tiene sentido elegir la fase de inicio
-    if (Touch.enabled) return ['EMPEZAR EN: ' + (this.startAt() === CFG.BOSS_EVERY ? 'BOSS 1' : actName(this.startAt())), 'VOLVER'];
+    if (Touch.enabled) return ['EMPEZAR EN: ' + (isBossLevel(this.startAt()) ? 'BOSS ' + actOf(this.startAt()) : actName(this.startAt())), 'VOLVER'];
     return [
       'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
       'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
-      'EMPEZAR EN: ' + (this.startAt() === CFG.BOSS_EVERY ? 'BOSS 1' : actName(this.startAt())),
+      'EMPEZAR EN: ' + (isBossLevel(this.startAt()) ? 'BOSS ' + actOf(this.startAt()) : actName(this.startAt())),
       'CONFIGURAR MANDO',
       'VOLVER',
     ];
@@ -158,7 +158,7 @@ class MenuScene extends Phaser.Scene {
       this.time.delayedCall(300, () => location.reload());
       return;
     } else if (opt === 2) {
-      const opts = [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1];
+      const opts = [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2];
       const i = opts.indexOf(this.startAt());
       localStorage.setItem('burbujas.startAt', String(opts[(i + (dir || 1) + opts.length) % opts.length]));
     } else if (opt === 3) {

@@ -118,6 +118,8 @@ const Controls = {
   },
 
   rumble(ms, weak, strong) {
+    // movil: vibracion del telefono en los golpes fuertes (Android; el iPhone no la permite desde la web)
+    if (CFG.TOUCH && strong >= 0.5 && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* sin vibracion */ } }
     for (const pad of this._pads()) {
       const act = pad.vibrationActuator;
       if (!act || !act.playEffect) continue;
