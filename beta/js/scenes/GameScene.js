@@ -142,7 +142,7 @@ class GameScene extends Phaser.Scene {
     this.state = 'intro';
     this.introWait = 0.5;   // evita que el boton con el que se empezo lo cierre al instante
     const cx = CFG.W / 2 + CFG.OX, cy = CFG.H / 2;
-    const W = 640, H = info.balls ? 360 : 290;
+    const W = 600, H = info.balls ? 300 : info.icons ? 290 : 200;
     const objs = [];
     const g = this.add.graphics().setDepth(20).setScrollFactor(0);
     // sombra, borde grueso de "pixel" y fondo
@@ -158,7 +158,7 @@ class GameScene extends Phaser.Scene {
     objs.push(this.add.text(cx, top + 66, (Touch.enabled && info.touchText) || info.text, { ...font, fontSize: '17px', align: 'center', lineSpacing: 4, strokeThickness: 4 }).setOrigin(0.5, 0));
     if (info.balls) {
       // las cuatro bolas, marcando cuales hacen mitosis en esta fase
-      const y = top + H - 104;
+      const y = top + H - 100;
       [3, 2, 1, 0].forEach((size, i) => {
         const x = cx - 180 + i * 120;
         const img = this.add.image(x, y, 'ball' + size).setScrollFactor(0).setDepth(21);
@@ -166,6 +166,17 @@ class GameScene extends Phaser.Scene {
         objs.push(img);
         const yes = this.mitosisSizes().includes(size);
         objs.push(this.add.text(x, y + 34, yes ? 'MITOSIS' : 'NO', { ...font, fontSize: '13px', color: yes ? '#ff8a8a' : '#9dff9d', strokeThickness: 3 }).setOrigin(0.5, 0));
+      });
+    }
+    if (info.icons) {
+      // imagenes que lo explican mejor que el texto
+      const y = top + H - 92, n = info.icons.length;
+      info.icons.forEach((ic, i) => {
+        const x = cx + (i - (n - 1) / 2) * 170;
+        const img = this.add.image(x, y, ic.key).setOrigin(0.5, 1).setScrollFactor(0).setDepth(21);
+        img.setScale(Math.min((ic.h || 80) / img.height, 120 / img.width));
+        objs.push(img);
+        objs.push(this.add.text(x, y + 8, ic.label, { ...font, fontSize: '13px', color: '#ffd23f', strokeThickness: 3 }).setOrigin(0.5, 0));
       });
     }
     this.introPrompt = this.add.text(cx, top + H - 24, Touch.enabled ? 'Toca la pantalla para empezar' : 'Pulsa cualquier botón para empezar', { ...font, fontSize: '15px', color: '#3bceac', strokeThickness: 3 }).setOrigin(0.5);
@@ -183,6 +194,7 @@ class GameScene extends Phaser.Scene {
   // trozos de la ilustracion del menu a cada lado y un filo dorado junto a la zona de juego
   makeBezel() {
     const ox = CFG.OX, H = CFG.H + 2 * CFG.OY, y0 = -CFG.OY;
+    this.textures.get('menu_bg').setFilter(Phaser.Textures.FilterMode.LINEAR);
     const tex = this.textures.get('menu_bg').getSourceImage();
     const sc = H / tex.height;                 // la ilustracion ocupa todo el alto
     const cw = ox / sc;                         // ancho del recorte en pixeles de la textura

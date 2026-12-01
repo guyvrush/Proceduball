@@ -32,25 +32,29 @@ const CFG = {
   // Mensajes que se muestran al empezar una fase (una vez por partida) y esperan a un boton
   INTROS: {
     '1-1': {
-      title: '¡OJO CON LA MITOSIS!',
-      text: 'Las bolas AZULES y ROJAS hacen mitosis:\nsi tardas mucho en romperlas, se dividen en dos.\n\nRómpelas antes de que se multipliquen.',
+      title: '¡MITOSIS!',
+      text: 'Rompe rápido las azules y las rojas:\nsi tardas, se dividen.',
       balls: true,
+    },
+    '2-1': {
+      title: '¡A NAVAJAZOS!',
+      text: 'Vienen a por ti por el suelo.\nNavaja: X · CUADRADO · tecla X',
+      touchText: 'Vienen a por ti por el suelo.\nUsa el botón del cuchillo.',
+      icons: [{ key: 'minion0', label: 'ENEMIGO' }, { key: 'slash2', label: 'NAVAJA' }],
+    },
+    '2-3': {
+      title: '¡EL CABEZÓN!',
+      text: 'Esquiva sus saltos.\nDale cuando flote quieto.',
+      icons: [{ key: 'boss2_j2', label: 'SALTA' }, { key: 'boss2_p2', label: 'SUELTA ENEMIGOS' }],
     },
     '3-3': {
       title: '¡A PUÑETAZO LIMPIO!',
-      text: 'Ahora puedes dar puñetazos y patadas:\nbotón B (círculo en PlayStation, tecla B en el teclado).\nPulsa otra vez para encadenar una patada.\nEn el aire: patada voladora.\n\nDevuelve sus balones a golpes: si le dan, le duele mucho.\nEl arpón y la navaja revientan los balones.',
-      touchText: 'Ahora puedes dar puñetazos y patadas con el botón del puño.\nPulsa otra vez para encadenar una patada.\nEn el aire: patada voladora.\n\nDevuelve sus balones a golpes: si le dan, le duele mucho.\nEl arpón y la navaja revientan los balones.',
-    },
-    '2-3': {
-      title: '¡CUIDADO CON EL CABEZÓN!',
-      text: 'Salta muy alto para caerte encima:\nmuévete en cuanto se agache.\n\nCuando revolotea nervioso es difícil acertarle,\npero cuando se queda flotando quieto es tu momento.\n\nY si se pone rojo haciendo fuerza... prepara la navaja.',
-    },
-    '2-1': {
-      title: '¡PELEA CUERPO A CUERPO!',
-      text: 'Por el suelo vienen enemigos a por ti.\nAcaba con ellos a navajazos:\n\nX (Xbox)  ·  CUADRADO (PlayStation)  ·  tecla X\n\nEl golpe va hacia donde mires. Y ojo con las bolas...',
-      touchText: 'Por el suelo vienen enemigos a por ti.\nAcaba con ellos a navajazos con el botón del cuchillo.\n\nEl golpe va hacia donde mires. Y ojo con las bolas...',
+      text: 'Devuélvele sus balones a golpes.\nPuños: B · CÍRCULO · tecla B',
+      touchText: 'Devuélvele sus balones a golpes\ncon el botón del puño.',
+      icons: [{ key: 'combo2', label: 'PUÑO' }, { key: 'fball0', label: 'BALÓN', h: 48 }, { key: 'combo10', label: 'PATADA' }],
     },
   },
+
 
   // Ataque cuerpo a cuerpo (navaja): hacia donde mira el jugador
   //   TIME: lo que dura el golpe; HIT_FROM/HIT_TO: ventana en la que hace dano; REACH: alcance (px)
@@ -328,7 +332,8 @@ function levelBalls(n) {
 // Formato elegido en OPCIONES: 'auto' (segun la ventana), '16:9' o '16:10'.
 // Version beta: selector de fase en opciones y marca BETA en el menu. La oficial se juega fase a fase.
 CFG.BETA = window.CHANNEL === 'beta';
-if (CFG.BETA) CFG.DEMO_LAST_ACT = 3;   // la beta ya sigue al acto 3 (en construccion)
+// la beta llega hasta el ultimo acto en construccion; la demo oficial solo deja jugar el acto 1
+CFG.DEMO_LAST_ACT = CFG.BETA ? 3 : 1;
 
 CFG.ASPECT = (() => { try { return localStorage.getItem('burbujas.aspect') || 'auto'; } catch (e) { return 'auto'; } })();
 CFG.autoOY = () => {

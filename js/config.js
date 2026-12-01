@@ -32,20 +32,29 @@ const CFG = {
   // Mensajes que se muestran al empezar una fase (una vez por partida) y esperan a un boton
   INTROS: {
     '1-1': {
-      title: '¡OJO CON LA MITOSIS!',
-      text: 'Las bolas AZULES y ROJAS hacen mitosis:\nsi tardas mucho en romperlas, se dividen en dos.\n\nRómpelas antes de que se multipliquen.',
+      title: '¡MITOSIS!',
+      text: 'Rompe rápido las azules y las rojas:\nsi tardas, se dividen.',
       balls: true,
     },
-    '2-3': {
-      title: '¡CUIDADO CON EL CABEZÓN!',
-      text: 'Salta muy alto para caerte encima:\nmuévete en cuanto se agache.\n\nCuando revolotea nervioso es difícil acertarle,\npero cuando se queda flotando quieto es tu momento.\n\nY si se pone rojo haciendo fuerza... prepara la navaja.',
-    },
     '2-1': {
-      title: '¡PELEA CUERPO A CUERPO!',
-      text: 'Por el suelo vienen enemigos a por ti.\nAcaba con ellos a navajazos:\n\nX (Xbox)  ·  CUADRADO (PlayStation)  ·  tecla X\n\nEl golpe va hacia donde mires. Y ojo con las bolas...',
-      touchText: 'Por el suelo vienen enemigos a por ti.\nAcaba con ellos a navajazos con el botón del cuchillo.\n\nEl golpe va hacia donde mires. Y ojo con las bolas...',
+      title: '¡A NAVAJAZOS!',
+      text: 'Vienen a por ti por el suelo.\nNavaja: X · CUADRADO · tecla X',
+      touchText: 'Vienen a por ti por el suelo.\nUsa el botón del cuchillo.',
+      icons: [{ key: 'minion0', label: 'ENEMIGO' }, { key: 'slash2', label: 'NAVAJA' }],
+    },
+    '2-3': {
+      title: '¡EL CABEZÓN!',
+      text: 'Esquiva sus saltos.\nDale cuando flote quieto.',
+      icons: [{ key: 'boss2_j2', label: 'SALTA' }, { key: 'boss2_p2', label: 'SUELTA ENEMIGOS' }],
+    },
+    '3-3': {
+      title: '¡A PUÑETAZO LIMPIO!',
+      text: 'Devuélvele sus balones a golpes.\nPuños: B · CÍRCULO · tecla B',
+      touchText: 'Devuélvele sus balones a golpes\ncon el botón del puño.',
+      icons: [{ key: 'combo2', label: 'PUÑO' }, { key: 'fball0', label: 'BALÓN', h: 48 }, { key: 'combo10', label: 'PATADA' }],
     },
   },
+
 
   // Ataque cuerpo a cuerpo (navaja): hacia donde mira el jugador
   //   TIME: lo que dura el golpe; HIT_FROM/HIT_TO: ventana en la que hace dano; REACH: alcance (px)
@@ -144,6 +153,8 @@ const CFG = {
       { x: 606, y: 472, type: 'citizen', c: 2, back: true },
       { x: 840, y: 472, type: 'citizen', c: 0, back: true, flip: true },
     ] },
+    // Acto 3: el estadio (de momento solo en la beta). ground: franja de cesped propia
+    { bg: 'bg_act3', ground: 'ground_act3', workerScale: 1, workers: [] },
   ],
   // px desde la izquierda hasta la espalda de cada cliente sentado (punto que va sobre la silla)
   CITIZEN_OX: [4.9, 5.8, 6.0, 6.6, 6.6],
@@ -222,6 +233,59 @@ const CFG = {
     // tamano visible de cada frame (pixeles del sprite) para la caja de choque
     DIMS: { j0: [80, 92], j1: [90, 80], j2: [75, 111], j3: [79, 105], j4: [78, 123], j5: [88, 58], p0: [76, 92], p1: [75, 92], p2: [76, 92], p3: [77, 92], p4: [79, 92] },
   },
+  // Boss del acto 3 (fase 3-3): la cabeza que vomita balones. Vuela rapido por la mitad de
+  // arriba y escupe balones que rebotan por toda la pantalla. Arpon o navaja: revientan el
+  // balon. Punetazo o patada: lo devuelves; si le da al boss le quita un 10%. Cada arponazo
+  // directo al boss solo le quita un 2%.
+  BOSS3: {
+    NAME: 'EL VOMITABALONES',
+    HP: 50,
+    SCALE: 1.7,
+    Y_MIN: 235, Y_MAX: 295,   // altura de la barbilla: siempre en la mitad de arriba
+    MOVE_SPEED: 560,
+    MOVE_TIME: [1.1, 1.9],    // vuela de un sitio a otro este rato antes de vomitar
+    VOMIT: [0.15, 0.35, 0.45, 0.35, 0.3, 0.45],   // duracion de cada frame del vomito (v0..v5)
+    MAX_BALLS: 4,
+    BALL_SPEED: 330,
+    BALL_SCALE: 2.2,
+    BALL_R: 21,               // radio del balon en pantalla
+    DEFLECT_SPEED: 1.35,      // al devolverlo va mas rapido, directo al boss
+    DEFLECT_DMG: 5,           // 10% de la vida
+    SHOT_DMG: 1,              // 2% de la vida
+    MARGIN: 80,
+    POINTS_HIT: 10,
+    POINTS_KILL: 4000,
+  },
+
+  // Punetazos y patadas (desde el acto 3): B del mando / circulo / tecla B.
+  // Combo de 4 golpes pulsando seguido: derecha, izquierda, derecha y patada. En el aire,
+  // patada voladora. Cada paso: sus frames, cuanto dura cada uno y en cual golpea.
+  FIST: {
+    STEPS: [
+      { frames: ['combo0', 'combo1', 'combo2'], dur: [0.05, 0.05, 0.11], hit: 2, REACH: 48, TOP: 74, BOT: 38 },
+      { frames: ['combo3', 'combo4', 'combo5'], dur: [0.05, 0.05, 0.11], hit: 2, REACH: 48, TOP: 74, BOT: 38 },
+      { frames: ['combo6', 'combo7', 'combo8'], dur: [0.05, 0.11, 0.07], hit: 1, REACH: 50, TOP: 74, BOT: 38 },
+      { frames: ['combo9', 'combo10', 'combo11'], dur: [0.08, 0.15, 0.09], hit: 1, REACH: 66, TOP: 86, BOT: 16, finisher: true },
+    ],
+    AIR: { frames: ['fist_a'], dur: [0.32], hit: 0, REACH: 48, TOP: 80, BOT: -6 },
+    COMBO: 0.35,              // tiempo para encadenar el siguiente golpe
+    BUFFER: 0.3,              // una pulsacion durante el golpe se guarda para el siguiente
+    COOLDOWN: 0.15,           // tras la patada final
+    FROM_ACT: 3,
+  },
+
+  // Malabares con los balones del boss: cada golpe lo congela en el aire un momento; si
+  // sigues el combo le vuelves a dar. Al soltarlo (o con la patada final) sale disparado
+  // hacia el boss, mas rapido cuantos mas golpes lleve.
+  JUGGLE: {
+    HOLD: 0.45,               // lo que se queda congelado tras cada golpe
+    LAUNCH_BASE: 1.35,        // velocidad de salida (x velocidad normal del balon)
+    LAUNCH_PER_HIT: 0.3,      // + esto por cada golpe extra
+    HIT_POINTS: 100,
+    CHAIN_TIME: 3,            // segundos para enlazar el multiplicador con otro golpe
+    BONUS_TIME: 10,           // luego multiplica tus puntos durante este rato
+  },
+
   RUMBLE_STOMP: { ms: 450, weak: 1, strong: 1 },   // la cabeza cae al suelo
 
   // Bolas de fuego del boss: no se rompen; empiezan en tamano 1 (mediano)
@@ -268,6 +332,8 @@ function levelBalls(n) {
 // Formato elegido en OPCIONES: 'auto' (segun la ventana), '16:9' o '16:10'.
 // Version beta: selector de fase en opciones y marca BETA en el menu. La oficial se juega fase a fase.
 CFG.BETA = window.CHANNEL === 'beta';
+// la beta llega hasta el ultimo acto en construccion; la demo oficial solo deja jugar el acto 1
+CFG.DEMO_LAST_ACT = CFG.BETA ? 3 : 1;
 
 CFG.ASPECT = (() => { try { return localStorage.getItem('burbujas.aspect') || 'auto'; } catch (e) { return 'auto'; } })();
 CFG.autoOY = () => {

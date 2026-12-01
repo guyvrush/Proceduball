@@ -24,7 +24,11 @@ class MenuScene extends Phaser.Scene {
 
     // en 16:10 la camara se desplaza OY y el fondo se escala para cubrir la franja extra
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);
-    this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max(2, (CFG.H + 2 * CFG.OY) / 270, (CFG.W + 2 * CFG.OX) / 480));
+    // la ilustracion del menu es de alta resolucion: se suaviza al escalar (no pixel art duro)
+    const mt = this.textures.get('menu_bg');
+    mt.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    const mi = mt.getSourceImage();
+    this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max((CFG.H + 2 * CFG.OY) / mi.height, (CFG.W + 2 * CFG.OX) / mi.width));
     this.add.image(RX, 18, 'logo').setOrigin(0.5, 0);
 
     // panel semitransparente detras de las opciones para que se lean
@@ -58,11 +62,11 @@ class MenuScene extends Phaser.Scene {
     this.padText = this.add.text(RX, 514, '', { ...font, fontSize: '12px', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
 
     const ver = this.add.text(CFG.W + CFG.OX - 8, CFG.H + CFG.OY - 6, '', { ...font, fontSize: '12px', color: '#c4ccd8', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 1);
-    if (CFG.BETA) {
-      ver.setColor('#ffb347');
-      this.add.text(-CFG.OX + 14, -CFG.OY + 10, 'BETA', { ...font, fontSize: '22px', color: '#1a1a1a', backgroundColor: '#ff8c1e', padding: { x: 8, y: 3 } }).setDepth(50);
-    }
-    fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText((CFG.BETA ? 'BETA ' : '') + 'v' + j.version)).catch(() => {});
+    // etiqueta del canal: BETA (naranja) o DEMO (la version oficial, de momento solo el acto 1)
+    const tag = CFG.BETA ? 'BETA' : 'DEMO';
+    ver.setColor(CFG.BETA ? '#ffb347' : '#7fe0ff');
+    this.add.text(-CFG.OX + 14, -CFG.OY + 10, tag, { ...font, fontSize: '22px', color: '#1a1a1a', backgroundColor: CFG.BETA ? '#ff8c1e' : '#3bc8f0', padding: { x: 8, y: 3 } }).setDepth(50);
+    fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText(tag + ' v' + j.version)).catch(() => {});
 
     Music.play(this, 'music_menu');
     this.starting = false;
@@ -79,13 +83,8 @@ class MenuScene extends Phaser.Scene {
     this.activate(0);
   }
 
-  // Nivel en el que empieza la partida (opcion EMPEZAR EN): 1-1, boss del acto 1 o 2-1
-  startAt() {
-    if (!CFG.BETA) return 1;   // la version oficial se juega fase a fase desde el principio
-    let v = Number(localStorage.getItem('burbujas.startAt'));
-    if (!v && localStorage.getItem('burbujas.demoBoss') === '1') v = CFG.BOSS_EVERY;
-    return [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2].includes(v) ? v : 1;
-  }
+  // EMPEZAR siempre arranca en la 1-1 (en la beta, el selector de niveles lleva a cualquier fase)
+  startAt() { return 1; }
 
   isFull() {
     return this.scale.isFullscreen || (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2);
@@ -100,14 +99,14 @@ class MenuScene extends Phaser.Scene {
     const label = {
       0: () => 'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
       1: () => 'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
-      2: () => 'EMPEZAR EN: ' + (isBossLevel(this.startAt()) ? 'BOSS ' + actOf(this.startAt()) : actName(this.startAt())),
+      2: () => 'SELECTOR DE NIVELES',
       3: () => 'CONFIGURAR MANDO',
       4: () => 'VOLVER',
     };
     return this.optIds().map((id) => label[id]());
   }
 
-  // Opciones visibles: 0 pantalla, 1 formato, 2 empezar en (solo beta), 3 mando, 4 volver.
+  // Opciones visibles: 0 pantalla, 1 formato, 2 selector de niveles (solo beta), 3 mando, 4 volver.
   // En el movil solo tiene sentido elegir la fase de inicio.
   optIds() {
     const ids = Touch.enabled ? [2, 4] : [0, 1, 2, 3, 4];
@@ -172,9 +171,8 @@ class MenuScene extends Phaser.Scene {
       this.time.delayedCall(300, () => location.reload());
       return;
     } else if (opt === 2) {
-      const opts = [1, CFG.BOSS_EVERY, CFG.BOSS_EVERY + 1, CFG.BOSS_EVERY * 2];
-      const i = opts.indexOf(this.startAt());
-      localStorage.setItem('burbujas.startAt', String(opts[(i + (dir || 1) + opts.length) % opts.length]));
+      if (!dir) this.scene.start('LevelSelect');
+      return;
     } else if (opt === 3) {
       if (!dir) this.scene.start('PadSetup');
       return;
@@ -200,7 +198,7 @@ class MenuScene extends Phaser.Scene {
     if (this.starting) { this.itemTexts.forEach((t, i) => t.setAlpha(i === this.sel ? (Math.floor(time / 80) % 2 ? 1 : 0.2) : 1)); return; }
     if (c.navUp) { this.sel = (this.sel - 1 + n) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.navDown) { this.sel = (this.sel + 1) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
-    if (this.page === 'options' && (c.navLeft || c.navRight) && this.sel < 3) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
+    if (this.page === 'options' && (c.navLeft || c.navRight) && [0, 1].includes(this.optIds()[this.sel])) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.confirm) this.pick();
     if (c.back && this.page !== 'main') { this.go('main'); Sfx.play(this, 'sfx_move'); }
 
