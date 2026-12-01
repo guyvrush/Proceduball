@@ -253,15 +253,33 @@ const CFG = {
     POINTS_KILL: 4000,
   },
 
-  // Punetazos y patadas (desde el acto 3): B del mando / circulo / tecla B. Punetazo; si vuelves a pulsar
-  // enseguida, patada. En el aire, patada voladora. Devuelven los balones del boss.
+  // Punetazos y patadas (desde el acto 3): B del mando / circulo / tecla B.
+  // Combo de 4 golpes pulsando seguido: derecha, izquierda, derecha y patada. En el aire,
+  // patada voladora. Cada paso: sus frames, cuanto dura cada uno y en cual golpea.
   FIST: {
-    p: { TIME: 0.24, HIT: [0.05, 0.18], REACH: 46, TOP: 74, BOT: 38 },
-    k: { TIME: 0.34, HIT: [0.09, 0.27], REACH: 64, TOP: 84, BOT: 16 },
-    a: { TIME: 0.32, HIT: [0.03, 0.28], REACH: 48, TOP: 80, BOT: -6 },
-    COMBO: 0.35,              // tiempo para encadenar la patada tras el punetazo
-    COOLDOWN: 0.1,
+    STEPS: [
+      { frames: ['combo0', 'combo1', 'combo2'], dur: [0.05, 0.05, 0.11], hit: 2, REACH: 48, TOP: 74, BOT: 38 },
+      { frames: ['combo3', 'combo4', 'combo5'], dur: [0.05, 0.05, 0.11], hit: 2, REACH: 48, TOP: 74, BOT: 38 },
+      { frames: ['combo6', 'combo7', 'combo8'], dur: [0.05, 0.11, 0.07], hit: 1, REACH: 50, TOP: 74, BOT: 38 },
+      { frames: ['combo9', 'combo10', 'combo11'], dur: [0.08, 0.15, 0.09], hit: 1, REACH: 66, TOP: 86, BOT: 16, finisher: true },
+    ],
+    AIR: { frames: ['fist_a'], dur: [0.32], hit: 0, REACH: 48, TOP: 80, BOT: -6 },
+    COMBO: 0.35,              // tiempo para encadenar el siguiente golpe
+    BUFFER: 0.3,              // una pulsacion durante el golpe se guarda para el siguiente
+    COOLDOWN: 0.15,           // tras la patada final
     FROM_ACT: 3,
+  },
+
+  // Malabares con los balones del boss: cada golpe lo congela en el aire un momento; si
+  // sigues el combo le vuelves a dar. Al soltarlo (o con la patada final) sale disparado
+  // hacia el boss, mas rapido cuantos mas golpes lleve.
+  JUGGLE: {
+    HOLD: 0.45,               // lo que se queda congelado tras cada golpe
+    LAUNCH_BASE: 1.35,        // velocidad de salida (x velocidad normal del balon)
+    LAUNCH_PER_HIT: 0.3,      // + esto por cada golpe extra
+    HIT_POINTS: 100,
+    CHAIN_TIME: 3,            // segundos para enlazar el multiplicador con otro golpe
+    BONUS_TIME: 10,           // luego multiplica tus puntos durante este rato
   },
 
   RUMBLE_STOMP: { ms: 450, weak: 1, strong: 1 },   // la cabeza cae al suelo

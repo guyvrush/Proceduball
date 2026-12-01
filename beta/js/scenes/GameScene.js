@@ -32,8 +32,10 @@ class GameScene extends Phaser.Scene {
     this.hearts = CFG.LIVES;
     this.continues = CFG.CONTINUES;
     this.player = { x: CFG.W / 2, inv: 0, hurt: 0, face: 1, poseT: 0, walkDist: 0, moving: false, aimIdx: null, shotIdx: null,
-      h: 0, vy: 0, vx: 0, air: false, land: 0, flashT: 0, flashX: 0, flashY: 0, dashT: -1, dashCd: 0, dashDir: 1, slashT: 0, slashCd: 0, fistT: 0, fistCd: 0, comboT: 0, fistKind: 'p', fistDir: 1 };
+      h: 0, vy: 0, vx: 0, air: false, land: 0, flashT: 0, flashX: 0, flashY: 0, dashT: -1, dashCd: 0, dashDir: 1, slashT: 0, slashCd: 0, fistT: 0, fistCd: 0, comboT: 0, fistStep: 0, fistEl: 0, comboNext: 0, fistDir: 1 };
     this.fballs = [];
+    this.chain = { n: 0, t: 0, pop: 0 };
+    this.scoreMult = 1; this.scoreMultT = 0;
     // Al andar el jugador son dos capas: piernas (ciclo de pasos) y torso
     // (apuntando o no). Quieto, saltando, etc. es un unico sprite.
     this.legsSpr = this.add.image(0, 0, 'legs0').setOrigin(0.5, 1).setDepth(5).setVisible(false);
@@ -57,6 +59,10 @@ class GameScene extends Phaser.Scene {
     this.hudFace = this.add.image(6 + CFG.OX, 2, 'face').setOrigin(0, 0).setDepth(9).setScrollFactor(0);
     this.hudCont = this.add.text(100 + CFG.OX, 30, '', { ...font, fontSize: '30px', fontStyle: 'bold', ...stroke }).setDepth(9).setScrollFactor(0);
     this.hudScore = this.add.text(CFG.W / 2 + CFG.OX, 8, '', { ...font, fontSize: '26px', fontStyle: 'bold', ...stroke }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
+    // multiplicador de puntos activo (tras un combo con los balones)
+    this.hudMult = this.add.text(CFG.W / 2 + CFG.OX + 92, 10, '', { ...font, fontSize: '20px', fontStyle: 'bold', color: '#ffd23f', ...stroke }).setOrigin(0, 0).setDepth(9).setScrollFactor(0);
+    // el xN grande junto al balon golpeado
+    this.chainText = this.add.text(0, 0, '', { ...font, fontSize: '34px', fontStyle: 'bold', color: '#ffe14d', stroke: '#2a1200', strokeThickness: 6 }).setOrigin(0, 1).setDepth(8).setVisible(false);
     this.hudLevel = this.add.text(CFG.W / 2 + CFG.OX, 40, '', { ...font, fontSize: '15px', color: '#c4ccd8', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
     this.hudHearts = [];
     for (let i = 0; i < CFG.LIVES; i++) {
@@ -325,7 +331,7 @@ class GameScene extends Phaser.Scene {
     for (const e of this.enemies) this.spark(e.x, CFG.FLOOR - 30, 0xffffff, 8);
     this.clearEnemies();
     this.timer = bonus > 1000 ? 2.6 : 1.6;
-    this.score += bonus;
+    this.addScore(bonus);
     this.showBanner('¡NIVEL SUPERADO!', '+' + bonus + ' puntos');
   }
 
@@ -421,6 +427,7 @@ class GameScene extends Phaser.Scene {
     this.updateFires(dt, time);
     this.updateItems(dt, time);
     if (this.boss) this.updateBoss(dt, time);
+    this.updateChain(dt);
     this.checkCollisions();
     this.draw(time);
   }
@@ -459,25 +466,31 @@ class GameScene extends Phaser.Scene {
       Sfx.play(this, 'sfx_slash', 0.8);
     }
 
-    // Punetazos y patadas (desde el acto 3): punetazo; si vuelves a pulsar enseguida, patada;
-    // en el aire, patada voladora. Mientras dura no se dispara ni se da con la navaja.
+    // Punetazos y patadas (desde el acto 3): combo derecha, izquierda, derecha y patada
+    // pulsando seguido; en el aire, patada voladora. Mientras dura no se dispara ni se anda.
     const FI = CFG.FIST;
     if (p.fistCd > 0) p.fistCd -= dt;
     if (p.comboT > 0) p.comboT -= dt;
     if (p.fistBuf > 0) p.fistBuf -= dt;
-    if (c.fist && this.fistOn()) p.fistBuf = 0.3;   // se guarda la pulsacion para encadenar la patada
+    if (c.fist && this.fistOn()) p.fistBuf = FI.BUFFER;
     if (p.fistT > 0) {
-      p.fistT -= dt;
-      if (p.fistT <= 0) { p.fistCd = p.fistKind === 'p' ? 0 : FI.COOLDOWN; p.comboT = p.fistKind === 'p' ? FI.COMBO : 0; }
-    } else if (p.fistBuf > 0 && this.fistOn() && p.slashT <= 0 && p.dashT < 0 && p.hurt <= 0 && p.fistCd <= 0) {
+      p.fistT -= dt; p.fistEl += dt;
+      if (p.fistT <= 0) {
+        if (p.fistStep >= FI.STEPS.length - 1) { p.comboNext = 0; p.comboT = 0; p.fistCd = FI.COOLDOWN; }
+        else { p.comboNext = p.fistStep + 1; p.comboT = FI.COMBO; }
+      }
+    }
+    if (p.fistT <= 0 && p.fistBuf > 0 && this.fistOn() && p.slashT <= 0 && p.dashT < 0 && p.hurt <= 0 && p.fistCd <= 0) {
       p.fistBuf = 0;
-      p.fistKind = p.air ? 'a' : p.comboT > 0 ? 'k' : 'p';
-      p.fistT = FI[p.fistKind].TIME;
+      p.fistStep = p.air ? -1 : p.comboT > 0 ? p.comboNext : 0;
+      const S = this.fistCfg();
+      p.fistEl = 0;
+      p.fistT = S.dur.reduce((a, b) => a + b, 0);
       p.fistDir = Math.abs(c.move) > 0.2 ? Math.sign(c.move) : p.face;
       p.face = p.fistDir;
       p.fistHits = new Set();
       p.comboT = 0; p.poseT = 0;
-      Sfx.play(this, 'sfx_slash', 0.5);
+      Sfx.play(this, 'sfx_slash', p.fistStep === 3 ? 0.7 : 0.45);
     }
 
     // Dash: carrerilla y deslizarse por el suelo (no se apunta, ni salta, ni dispara)
@@ -550,7 +563,7 @@ class GameScene extends Phaser.Scene {
     } else {
       // el aterrizaje se ve, pero moverse o saltar lo termina al instante
       if (p.land > 0 && (Math.abs(c.move) > 0.2 || c.jump)) p.land = 0;
-      move = c.stance || p.land > 0 ? 0 : c.move;
+      move = c.stance || p.land > 0 || p.fistT > 0 ? 0 : c.move;
       p.x += move * CFG.PLAYER_SPEED * dt;
     }
     p.x = Phaser.Math.Clamp(p.x, half, CFG.W - half);
@@ -616,16 +629,29 @@ class GameScene extends Phaser.Scene {
 
   fistOn() { return actOf(this.level) >= CFG.FIST.FROM_ACT; }
 
+  // Paso del combo en curso (-1: patada voladora)
+  fistCfg() {
+    const p = this.player;
+    return p.fistStep < 0 ? CFG.FIST.AIR : CFG.FIST.STEPS[p.fistStep];
+  }
+
+  // Frame del golpe en curso
+  fistFrame() {
+    const S = this.fistCfg(), el = this.player.fistEl;
+    let acc = 0;
+    for (let i = 0; i < S.dur.length; i++) { acc += S.dur[i]; if (el < acc) return i; }
+    return S.dur.length - 1;
+  }
+
   // Caja de golpe del punetazo / patada en este momento, o null
   fistBox() {
     const p = this.player;
     if (p.fistT <= 0) return null;
-    const F = CFG.FIST[p.fistKind];
-    const t = F.TIME - p.fistT;
-    if (t < F.HIT[0] || t > F.HIT[1]) return null;
+    const S = this.fistCfg();
+    if (this.fistFrame() !== S.hit) return null;
     const feet = CFG.FLOOR - p.h;
-    const a = p.x, b = p.x + p.fistDir * F.REACH;
-    return { lo: Math.min(a, b) - 4, hi: Math.max(a, b) + 4, top: feet - F.TOP, bot: feet - F.BOT, dir: p.fistDir };
+    const a = p.x, b = p.x + p.fistDir * S.REACH;
+    return { lo: Math.min(a, b) - 4, hi: Math.max(a, b) + 4, top: feet - S.TOP, bot: feet - S.BOT, dir: p.fistDir, finisher: !!S.finisher };
   }
 
   dashFrame() {
@@ -792,7 +818,7 @@ class GameScene extends Phaser.Scene {
 
   popBall(ball) {
     this.balls.splice(this.balls.indexOf(ball), 1);
-    this.score += CFG.BALL_POINTS[ball.size];
+    this.addScore(CFG.BALL_POINTS[ball.size]);
     this.spark(ball.x, ball.y, CFG.BALL_COLOR[ball.size], 10);
     if (ball.size > 0) {
       const size = ball.size - 1;
@@ -1334,7 +1360,14 @@ class GameScene extends Phaser.Scene {
     for (let i = this.fballs.length - 1; i >= 0; i--) {
       const f = this.fballs[i];
       f.age += dt;
-      f.x += f.vx * dt; f.y += f.vy * dt;
+      if (f.flashT > 0) f.flashT -= dt;
+      if (f.hold > 0) {
+        // congelado tras un golpe: si no le das otra vez, sale disparado
+        f.hold -= dt;
+        if (f.hold <= 0) this.launchFball(f);
+      } else {
+        f.x += f.vx * dt; f.y += f.vy * dt;
+      }
       // rebota en paredes, techo y suelo
       if (f.x < f.r) { f.x = f.r; f.vx = Math.abs(f.vx); }
       if (f.x > CFG.W - f.r) { f.x = CFG.W - f.r; f.vx = -Math.abs(f.vx); }
@@ -1354,19 +1387,20 @@ class GameScene extends Phaser.Scene {
       }
       // navajazo: lo revienta
       if (sbx && f.x + f.r > sbx.lo && f.x - f.r < sbx.hi && f.y + f.r > sbx.top && f.y - f.r < sbx.bot) { this.popFball(f); continue; }
-      // punetazo / patada: lo devuelves directo al boss
+      // punetazo / patada: lo congela en el aire (malabares); la patada final lo lanza
       if (fbx && !p.fistHits.has(f) && f.x + f.r > fbx.lo && f.x - f.r < fbx.hi && f.y + f.r > fbx.top && f.y - f.r < fbx.bot) {
         p.fistHits.add(f);
-        const b = this.boss;
-        const tx = b && b.state !== 'dead' ? this.bossEllipse() : { x: f.x + fbx.dir * 200, y: f.y - 300 };
-        const dx = tx.x - f.x, dy = tx.y - f.y, d = Math.hypot(dx, dy) || 1;
-        const sp = B.BALL_SPEED * B.DEFLECT_SPEED;
-        f.vx = dx / d * sp; f.vy = dy / d * sp;
-        f.back = 1.6;
-        this.cameras.main.shake(90, 0.006);
-        Controls.rumble(90, 0.5, 0.4);
-        this.spark(f.x, f.y, 0xffffff, 10);
-        Sfx.play(this, 'sfx_pop', 0.5);
+        f.hits = (f.hits || 0) + 1;
+        f.hold = CFG.JUGGLE.HOLD;
+        f.back = 0;
+        f.flashT = 0.12;
+        f.x += fbx.dir * 4;   // un pelin empujado por el golpe
+        this.chainHit(f);
+        this.cameras.main.shake(70, 0.004 + 0.002 * Math.min(f.hits, 5));
+        Controls.rumble(70, 0.35, 0.3);
+        this.spark(f.x - fbx.dir * f.r * 0.6, f.y, 0xffffff, 8);
+        Sfx.play(this, 'sfx_pop', 0.35);
+        if (fbx.finisher) this.launchFball(f);
       }
       // devuelto: si le da al boss le quita un 10%
       const b = this.boss;
@@ -1379,11 +1413,62 @@ class GameScene extends Phaser.Scene {
           continue;
         }
       }
-      f.rot += dt * (f.vx > 0 ? 1 : -1) * 10;
+      if (!(f.hold > 0)) f.rot += dt * (f.vx > 0 ? 1 : -1) * 10;
       const fr = f.age < 0.45 ? 4 : ((Math.floor(f.rot) % 4) + 4) % 4;
       f.spr.setTexture('fball' + fr).setPosition(Math.round(f.x), Math.round(f.y));
-      if (f.back > 0) f.spr.setTint(0xfff2a8); else f.spr.clearTint();
+      if (f.flashT > 0) f.spr.setTintFill(0xffffff);
+      else if (f.back > 0 || f.hold > 0) f.spr.setTint(0xfff2a8); else f.spr.clearTint();
+      if (f === this.chain.ball) this.chainText.setPosition(f.x + f.r + 4, f.y - f.r + 6);
     }
+  }
+
+  // sale disparado hacia el boss: mas rapido cuantos mas golpes lleva
+  launchFball(f) {
+    const B = CFG.BOSS3, J = CFG.JUGGLE;
+    const b = this.boss;
+    const tx = b && b.state !== 'dead' ? this.bossEllipse() : { x: f.x, y: 0 };
+    const dx = tx.x - f.x, dy = tx.y - f.y, d = Math.hypot(dx, dy) || 1;
+    const sp = B.BALL_SPEED * (J.LAUNCH_BASE + J.LAUNCH_PER_HIT * Math.max(0, (f.hits || 1) - 1));
+    f.vx = dx / d * sp; f.vy = dy / d * sp;
+    f.hold = 0;
+    f.back = 1.6;
+    f.hits = 0;
+    this.cameras.main.shake(110, 0.008);
+    Controls.rumble(110, 0.6, 0.5);
+    Sfx.play(this, 'sfx_pop', 0.6);
+  }
+
+  // cada golpe a un balon suma al multiplicador (x2, x3...); hay CHAIN_TIME para enlazar otro
+  chainHit(f) {
+    const J = CFG.JUGGLE, ch = this.chain;
+    ch.n++;
+    ch.t = J.CHAIN_TIME;
+    ch.ball = f;
+    ch.pop = 0.18;
+    this.chainText.setText('×' + (ch.n + 1)).setVisible(true).setAlpha(1);
+    this.addScore(J.HIT_POINTS * ch.n);
+  }
+
+  // el multiplicador se disipa: multiplica los puntos durante BONUS_TIME
+  updateChain(dt) {
+    const ch = this.chain;
+    if (this.scoreMultT > 0) { this.scoreMultT -= dt; if (this.scoreMultT <= 0) this.scoreMult = 1; }
+    if (ch.n <= 0) return;
+    ch.t -= dt;
+    if (ch.pop > 0) ch.pop -= dt;
+    this.chainText.setScale(1 + Math.max(0, ch.pop) * 3).setAlpha(Math.min(1, ch.t / 0.8));
+    if (ch.ball && !this.fballs.includes(ch.ball)) ch.ball = null;
+    if (ch.t <= 0) {
+      const m = ch.n + 1;
+      if (m >= this.scoreMult || this.scoreMultT <= 0) { this.scoreMult = m; this.scoreMultT = CFG.JUGGLE.BONUS_TIME; }
+      this.showBanner('×' + m + ' PUNTOS', CFG.JUGGLE.BONUS_TIME + ' segundos', 1.2);
+      ch.n = 0; ch.ball = null;
+      this.chainText.setVisible(false);
+    }
+  }
+
+  addScore(n) {
+    this.score += Math.round(n * (this.scoreMultT > 0 ? this.scoreMult : 1));
   }
 
   popFball(f) {
@@ -1392,7 +1477,7 @@ class GameScene extends Phaser.Scene {
     this.fballs.splice(i, 1);
     f.spr.destroy();
     for (let k = 0; k < 12; k++) this.particles.push({ x: f.x, y: f.y, vx: Phaser.Math.Between(-200, 200), vy: Phaser.Math.Between(-200, 120), life: 0.5, max: 0.5, color: Phaser.Utils.Array.GetRandom([0xffffff, 0x222222, 0xf0e6dc]), size: Phaser.Math.Between(3, 5) });
-    this.score += 50;
+    this.addScore(50);
     Sfx.play(this, 'sfx_pop', 0.7);
   }
 
@@ -1441,7 +1526,7 @@ class GameScene extends Phaser.Scene {
     b.hp -= dmg || B.SHOT_DMG || 1;
     if (b.kind === 'mouth') b.hurtT = dmg > 1 ? 0.45 : 0.15;
     b.flash = 0.07;
-    this.score += B.POINTS_HIT;
+    this.addScore(B.POINTS_HIT);
     if (Math.random() < 0.35) this.cheer(1);
     const r = CFG.RUMBLE_BOSS_HIT;
     Controls.rumble(r.ms, r.weak, r.strong);
@@ -1519,7 +1604,7 @@ class GameScene extends Phaser.Scene {
     e.dead = 1.05;
     e.spr.setAngle(0);
     for (let k = 0; k < 16; k++) this.particles.push({ x: e.x, y: bot - 20, vx: Phaser.Math.Between(-140, 140) + dir * 60, vy: Phaser.Math.Between(-260, -60), life: 0.7, max: 0.7, color: Phaser.Utils.Array.GetRandom([0xf6f1e4, 0xffffff, 0xe6dfcf]), size: Phaser.Math.Between(3, 5) });
-    this.score += E.POINTS;
+    this.addScore(E.POINTS);
     this.spark(e.x, bot - 25, 0xf6f1e4, 12);
     this.cheer(Phaser.Math.Between(2, 4));
     Sfx.play(this, 'sfx_pop', 0.7);
@@ -1701,7 +1786,7 @@ class GameScene extends Phaser.Scene {
     if (p.inv <= 0 && this.state === 'play') {
       let touched = this.balls.some((o) => this.circleHitsPlayer(o.x, o.y, CFG.BALL_RADIUS[o.size]));
       // balones del boss (los devueltos ya no hacen dano): el que te da revienta
-      const fh = this.fballs.find((o) => !o.back && this.circleHitsPlayer(o.x, o.y, o.r - 3));
+      const fh = this.fballs.find((o) => !(o.back > 0) && !(o.hold > 0) && this.circleHitsPlayer(o.x, o.y, o.r - 3));
       if (fh) { touched = true; this.popFball(fh); }
       let fireX = null;   // si quema: x de donde viene el fuego
       const fb = this.fires.find((o) => this.circleHitsPlayer(o.x, o.y, CFG.FIRE.RADIUS[o.size] - 2));
@@ -1772,7 +1857,7 @@ class GameScene extends Phaser.Scene {
 
   endDemo(bonus) {
     this.state = 'end';
-    this.score += bonus;
+    this.addScore(bonus);
     const best = Number(localStorage.getItem('burbujas.record') || 0);
     if (this.score > best) localStorage.setItem('burbujas.record', String(this.score));
     for (const w of this.workers) w.cheer = 99;
@@ -1928,6 +2013,7 @@ class GameScene extends Phaser.Scene {
 
     // HUD
     this.hudScore.setText(String(this.score).padStart(6, '0'));
+    this.hudMult.setText(this.scoreMultT > 0 ? '×' + this.scoreMult + '  ' + Math.ceil(this.scoreMultT) + 's' : '');
     this.hudCont.setText('×' + Math.max(this.continues, 0));
     this.hudHearts.forEach((hrt, i) => hrt.setTexture(i < this.hearts ? 'heart' : 'heart_empty'));
     // cara de dolor al recibir dano (y al caer)
@@ -2006,9 +2092,7 @@ class GameScene extends Phaser.Scene {
     } else if (p.hurt > CFG.HURT_TIME - 0.4) {
       key = 'hurt';
     } else if (p.fistT > 0) {
-      const F = CFG.FIST[p.fistKind];
-      const t = F.TIME - p.fistT;
-      key = p.fistKind === 'a' ? 'fist_a' : t < F.HIT[0] * 0.8 ? 'fist_g' : t < F.HIT[1] + 0.03 ? (p.fistKind === 'k' ? 'fist_k' : 'fist_p') : 'fist_g';
+      key = this.fistCfg().frames[this.fistFrame()];
       flip = p.fistDir < 0;
     } else if (p.slashT > 0) {
       // navajazo: sprites propios si existen (slash0..2), si no la pose de brazo extendido
