@@ -147,6 +147,7 @@ const Controls = {
     let jump = !!(p.KeyZ || p.KeyK);
     let dash = !!(p.ShiftLeft || p.ShiftRight || p.KeyL);
     let melee = !!(p.KeyX || p.KeyC);
+    let fist = !!p.KeyB;   // punetazo / patada (B del mando; la V ya cambia el tamano de la ventana)
     let confirm = !!(p.Enter || p.NumpadEnter || p.Space || p.Mouse0);
     let back = !!(p.Escape || p.Backspace);
     let pause = !!p.KeyP;
@@ -158,7 +159,7 @@ const Controls = {
     let navRight = !!(p.ArrowRight || p.KeyD);
 
     let aim = null;
-    const acc = { fire: 0, jump: 0, dash: 0, melee: 0, back: 0, quit: 0, pause: 0, select: 0, up: 0, down: 0, left: 0, right: 0 };
+    const acc = { fire: 0, jump: 0, dash: 0, melee: 0, fist: 0, back: 0, quit: 0, pause: 0, select: 0, up: 0, down: 0, left: 0, right: 0 };
     let lyAll = 0, lxAll = 0;
     for (const pad of this._pads()) {
       const B = this.bindingFor(pad);
@@ -173,7 +174,7 @@ const Controls = {
       if (dr > 0.5) move += 1;
       // stick derecho: apuntar (solo la mitad superior cuenta)
       if (Math.hypot(rx, ry) > CFG.AIM_STICK && ry < 0.35) aim = { x: rx, y: ry };
-      for (const key of Object.keys(acc)) acc[key] = Math.max(acc[key], this._btn(pad, B[key] || (key === 'quit' ? { b: 3 } : null)));
+      for (const key of Object.keys(acc)) acc[key] = Math.max(acc[key], this._btn(pad, B[key] || (key === 'quit' ? { b: 3 } : key === 'fist' ? { b: 1 } : null)));
     }
     // navegacion de menus con el stick izquierdo
     acc.up = Math.max(acc.up, -lyAll);
@@ -187,6 +188,7 @@ const Controls = {
     if (padJump) jump = true;
     if (this._edge('dash', acc.dash)) dash = true;
     if (this._edge('melee', acc.melee)) melee = true;
+    if (this._edge('fist', acc.fist)) fist = true;
     if (padFire || padJump) confirm = true;
     const keyBack = back;   // ESC / Retroceso (en partida el boton B del mando no saca al menu)
     if (this._edge('back', acc.back)) back = true;
@@ -209,6 +211,7 @@ const Controls = {
       if (t.jump) jump = true;
       if (t.dash) dash = true;
       if (t.melee) melee = true;
+      if (t.fist) fist = true;
       if (t.pause) pause = true;
       if (t.back) { back = true; touchBack = true; }
       if (t.fire || t.jump || t.dash || t.melee) confirm = true;
@@ -224,6 +227,7 @@ const Controls = {
       jump,
       dash,
       melee,
+      fist,
       confirm,
       back,
       backKey: keyBack || touchBack,   // atras sin contar el mando

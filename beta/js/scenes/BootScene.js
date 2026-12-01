@@ -1,6 +1,7 @@
 // Carga de sprites. Todos estan en assets/sprites/<nombre>.png
 const SPRITES = [
-  'idle0', 'hurt', 'win', 'dead', 'back0', 'back1', 'jump', 'land', 'dash0', 'dash1', 'dash2', 'dash3', 'dash4', 'slash0', 'slash1', 'slash2', 'slash3', 'dslash0', 'dslash1', 'dslash2', 'dslash3', 'minion0', 'minion1', 'minion2', 'minion3', 'waiter0', 'waiter1', 'waiter2', 'waiter3', 'citb0_0', 'citb0_1', 'citb0_2', 'citb1_0', 'citb1_1', 'citb1_2', 'citb2_0', 'citb2_1', 'citb2_2', 'citb3_0', 'citb3_1', 'citb3_2', 'citb4_0', 'citb4_1', 'citb4_2', 'cit0_0', 'cit0_1', 'cit0_2', 'cit1_0', 'cit1_1', 'cit1_2', 'cit2_0', 'cit2_1', 'cit2_2', 'cit3_0', 'cit3_1', 'cit3_2', 'cit4_0', 'cit4_1', 'cit4_2',
+  'idle0', 'hurt', 'win', 'dead', 'back0', 'back1', 'jump', 'land', 'dash0', 'dash1', 'dash2', 'dash3', 'dash4', 'slash0', 'slash1', 'slash2', 'slash3', 'dslash0', 'dslash1', 'dslash2', 'dslash3', 'fist_g', 'fist_p', 'fist_k', 'fist_a',
+  'boss3_a0', 'boss3_a1', 'boss3_a2', 'boss3_v0', 'boss3_v1', 'boss3_v2', 'boss3_v3', 'boss3_v4', 'boss3_v5', 'fball0', 'fball1', 'fball2', 'fball3', 'fball4', 'minion0', 'minion1', 'minion2', 'minion3', 'waiter0', 'waiter1', 'waiter2', 'waiter3', 'citb0_0', 'citb0_1', 'citb0_2', 'citb1_0', 'citb1_1', 'citb1_2', 'citb2_0', 'citb2_1', 'citb2_2', 'citb3_0', 'citb3_1', 'citb3_2', 'citb4_0', 'citb4_1', 'citb4_2', 'cit0_0', 'cit0_1', 'cit0_2', 'cit1_0', 'cit1_1', 'cit1_2', 'cit2_0', 'cit2_1', 'cit2_2', 'cit3_0', 'cit3_1', 'cit3_2', 'cit4_0', 'cit4_1', 'cit4_2',
   'boss0', 'boss1', 'boss2', 'boss3',
   'boss2_j0', 'boss2_j1', 'boss2_j2', 'boss2_j3', 'boss2_j4', 'boss2_j5', 'boss2_p0', 'boss2_p1', 'boss2_p2', 'boss2_p3', 'boss2_p4',
   'flame0', 'flame1', 'flame2', 'flame3',

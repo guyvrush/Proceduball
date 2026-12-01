@@ -36,6 +36,11 @@ const CFG = {
       text: 'Las bolas AZULES y ROJAS hacen mitosis:\nsi tardas mucho en romperlas, se dividen en dos.\n\nRómpelas antes de que se multipliquen.',
       balls: true,
     },
+    '3-3': {
+      title: '¡A PUÑETAZO LIMPIO!',
+      text: 'Ahora puedes dar puñetazos y patadas:\nbotón B (círculo en PlayStation, tecla B en el teclado).\nPulsa otra vez para encadenar una patada.\nEn el aire: patada voladora.\n\nDevuelve sus balones a golpes: si le dan, le duele mucho.\nEl arpón y la navaja revientan los balones.',
+      touchText: 'Ahora puedes dar puñetazos y patadas con el botón del puño.\nPulsa otra vez para encadenar una patada.\nEn el aire: patada voladora.\n\nDevuelve sus balones a golpes: si le dan, le duele mucho.\nEl arpón y la navaja revientan los balones.',
+    },
     '2-3': {
       title: '¡CUIDADO CON EL CABEZÓN!',
       text: 'Salta muy alto para caerte encima:\nmuévete en cuanto se agache.\n\nCuando revolotea nervioso es difícil acertarle,\npero cuando se queda flotando quieto es tu momento.\n\nY si se pone rojo haciendo fuerza... prepara la navaja.',
@@ -224,6 +229,41 @@ const CFG = {
     // tamano visible de cada frame (pixeles del sprite) para la caja de choque
     DIMS: { j0: [80, 92], j1: [90, 80], j2: [75, 111], j3: [79, 105], j4: [78, 123], j5: [88, 58], p0: [76, 92], p1: [75, 92], p2: [76, 92], p3: [77, 92], p4: [79, 92] },
   },
+  // Boss del acto 3 (fase 3-3): la cabeza que vomita balones. Vuela rapido por la mitad de
+  // arriba y escupe balones que rebotan por toda la pantalla. Arpon o navaja: revientan el
+  // balon. Punetazo o patada: lo devuelves; si le da al boss le quita un 10%. Cada arponazo
+  // directo al boss solo le quita un 2%.
+  BOSS3: {
+    NAME: 'EL VOMITABALONES',
+    HP: 50,
+    SCALE: 1.7,
+    Y_MIN: 235, Y_MAX: 295,   // altura de la barbilla: siempre en la mitad de arriba
+    MOVE_SPEED: 560,
+    MOVE_TIME: [1.1, 1.9],    // vuela de un sitio a otro este rato antes de vomitar
+    VOMIT: [0.15, 0.35, 0.45, 0.35, 0.3, 0.45],   // duracion de cada frame del vomito (v0..v5)
+    MAX_BALLS: 4,
+    BALL_SPEED: 330,
+    BALL_SCALE: 2.2,
+    BALL_R: 21,               // radio del balon en pantalla
+    DEFLECT_SPEED: 1.35,      // al devolverlo va mas rapido, directo al boss
+    DEFLECT_DMG: 5,           // 10% de la vida
+    SHOT_DMG: 1,              // 2% de la vida
+    MARGIN: 80,
+    POINTS_HIT: 10,
+    POINTS_KILL: 4000,
+  },
+
+  // Punetazos y patadas (desde el acto 3): B del mando / circulo / tecla B. Punetazo; si vuelves a pulsar
+  // enseguida, patada. En el aire, patada voladora. Devuelven los balones del boss.
+  FIST: {
+    p: { TIME: 0.24, HIT: [0.05, 0.18], REACH: 46, TOP: 74, BOT: 38 },
+    k: { TIME: 0.34, HIT: [0.09, 0.27], REACH: 64, TOP: 84, BOT: 16 },
+    a: { TIME: 0.32, HIT: [0.03, 0.28], REACH: 48, TOP: 80, BOT: -6 },
+    COMBO: 0.35,              // tiempo para encadenar la patada tras el punetazo
+    COOLDOWN: 0.1,
+    FROM_ACT: 3,
+  },
+
   RUMBLE_STOMP: { ms: 450, weak: 1, strong: 1 },   // la cabeza cae al suelo
 
   // Bolas de fuego del boss: no se rompen; empiezan en tamano 1 (mediano)

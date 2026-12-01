@@ -46,6 +46,7 @@ const Touch = {
       <div class="btn g" id="tcJump"  style="right:14px;bottom:14px;width:78px;height:78px"><svg viewBox="0 0 40 40"><circle cx="21" cy="6.5" r="3.6" fill="#fff"/><path d="M20 11 L19 21" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M20 13 L13 8 M20 13 L27 8" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M19 21 L13 25 L15 30 M19 21 L25 25 L24 30" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 35 H29" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".5"/></svg></div>
       <div class="btn g" id="tcMelee" style="right:104px;bottom:22px;width:66px;height:66px"><svg viewBox="0 0 40 40"><path d="M30 5 L35 5 L35 10 L17 28 L12 23 Z" fill="#fff"/><path d="M9 21 L19 31" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M13 27 L6 34" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></svg></div>
       <div class="btn g" id="tcDash"  style="right:20px;bottom:104px;width:66px;height:66px"><svg viewBox="0 0 40 40"><circle cx="11" cy="15" r="3.6" fill="#fff"/><path d="M13 19 L20 26" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M14 20 L8 25" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M20 26 L33 27 M20 26 L27 30 L33 31" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 33 H37" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".6"/><path d="M2 21 H6 M1 26 H5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg></div>
+      <div class="btn g" id="tcFist"  style="right:104px;bottom:104px;width:66px;height:66px;display:none"><svg viewBox="0 0 40 40"><path d="M9 17 Q9 11 14 11 L27 11 Q32 11 32 16 L32 26 Q32 32 26 32 L16 32 Q9 32 9 25 Z" fill="#fff"/><path d="M15 11 V19 M21 11 V19 M27 11 V19" stroke="#333" stroke-width="1.8"/><path d="M9 22 Q14 19 19 22" stroke="#333" stroke-width="1.8" fill="none"/><path d="M33 15 L38 12 M34 21 H39 M33 27 L38 30" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".7"/></svg></div>
       <div class="btn g" id="tcPause" style="left:50%;top:6px;margin-left:90px;width:40px;height:40px"><svg viewBox="0 0 40 40"><rect x="11" y="9" width="6" height="22" rx="2" fill="#fff"/><rect x="23" y="9" width="6" height="22" rx="2" fill="#fff"/></svg></div>
       <div class="btn" id="tcBack" style="left:50%;top:6px;margin-left:140px;width:40px;height:40px;display:none"><svg viewBox="0 0 40 40"><path d="M6 20 L20 8 L34 20" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 18 V32 H29 V18" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/></svg></div>
       <div class="ring" id="tcRing"></div><div class="knob" id="tcKnob"></div>
@@ -59,7 +60,7 @@ const Touch = {
       const up = () => { this.held[name] = false; el.classList.remove('on'); };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
     };
-    btn('tcJump', 'jump'); btn('tcMelee', 'melee'); btn('tcDash', 'dash');
+    btn('tcJump', 'jump'); btn('tcMelee', 'melee'); btn('tcDash', 'dash'); btn('tcFist', 'fist');
     btn('tcPause', 'pause'); btn('tcBack', 'back');
 
     // stick flotante
@@ -140,6 +141,12 @@ const Touch = {
     const h = document.getElementById('tcHint');
     if (mode === 'game' && h) { h.style.opacity = '1'; clearTimeout(this._ht); this._ht = setTimeout(() => { h.style.opacity = '0'; }, 4000); }
     if (mode !== 'game') { this.move = 0; this.aim = null; this.held = {}; }
+  },
+
+  // boton de punetazo/patada: solo a partir del acto en que se aprende
+  setFist(on) {
+    if (!this.enabled) return;
+    document.getElementById('tcFist').style.display = on ? 'flex' : 'none';
   },
 
   setPaused(p) {
