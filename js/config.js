@@ -33,7 +33,7 @@ const CFG = {
   INTROS: {
     '1-1': {
       title: '¡OJO CON LA MITOSIS!',
-      text: 'Todas las bolas, excepto las AMARILLAS, hacen mitosis:\nsi tardas mucho en romperlas, se dividen en dos.\n\nRómpelas antes de que se multipliquen.',
+      text: 'Las bolas AZULES y ROJAS hacen mitosis:\nsi tardas mucho en romperlas, se dividen en dos.\n\nRómpelas antes de que se multipliquen.',
       balls: true,
     },
     '2-3': {
@@ -54,11 +54,11 @@ const CFG = {
   // Enemigos de tierra por fase ('acto-fase'): cada EVERY s (aleatorio) entra uno por un lado, MAX a la vez
   ENEMY_WAVES: {
     '2-1': { EVERY: [4.5, 7.5], MAX: 2, FIRST: 2.5 },
-    '2-2': { EVERY: [3.2, 5.5], MAX: 3, FIRST: 2 },
+    '2-2': { EVERY: [4.5, 7.5], MAX: 2, FIRST: 2.5 },   // igual que la 2-1: para hacerse con el control
   },
   // Minions: andan hacia el jugador y, a HOP_DIST px, dan un saltito para chocarse con el;
   // tras chocar rebotan hacia atras (BOUNCE) y esperan HOP_EVERY s antes de volver a saltar
-  ENEMY: { HP: 2, SPEED: [62, 88], W: 24, H: 40, POINTS: 150, HURT: 0.25,
+  ENEMY: { HP: 1, SPEED: [62, 88], W: 24, H: 40, POINTS: 150, HURT: 0.25,
     HOP_DIST: 70, HOP_VY: 300, HOP_VX: 190, GRAVITY: 1100, BOUNCE_VX: 220, BOUNCE_VY: 200, HOP_EVERY: 0.9 },
 
   // Dash / deslizarse por el suelo (R1, o Shift / L en teclado)
@@ -76,7 +76,7 @@ const CFG = {
   //   mitosisSizes: tamanos que hacen mitosis en esa fase (0 amarilla, 1 verde, 2 roja, 3 azul)
   //   dropBall: cuando se han roto 'count' bolas de tamano 'size', cae una bola nueva desde arriba
   LEVEL_RULES: {
-    '1-2': { mitosisSizes: [1, 2, 3], dropBall: { afterPops: { size: 2, count: 2 }, size: 3 } },
+    '1-2': { dropBall: { afterPops: { size: 2, count: 2 }, size: 3 } },
   },  // tras vencer al primer boss: pantalla de fin de la demo
 
   SHOT_SPEED: 430,            // px/s del arpon
@@ -114,6 +114,7 @@ const CFG = {
     CAP: 4,                   // tope en la fase 1
     CAP_PER_LEVEL: 1,         // +1 en cada fase
     SIZES: [1, 2, 3],         // tamanos que hacen mitosis: todas menos las amarillas (0)
+    SIZES_BY_ACT: { 1: [2, 3] },   // acto 1: solo las azules y las rojas (las verdes ya no)
     GAP: 3,                   // s minimos entre dos mitosis
   },
 
@@ -161,7 +162,7 @@ const CFG = {
     [2],
     [3],
     [2, 2],
-    [3, 2],
+    [3],          // 2-2: una sola bola azul (y los minions)
     [3, 3],
     [3, 3, 2],
   ],

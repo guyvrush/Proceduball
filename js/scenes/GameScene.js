@@ -148,14 +148,14 @@ class GameScene extends Phaser.Scene {
     objs.push(this.add.text(cx, top + 30, info.title, { ...font, fontSize: '28px', fontStyle: 'bold', color: '#ffd23f' }).setOrigin(0.5));
     objs.push(this.add.text(cx, top + 66, (Touch.enabled && info.touchText) || info.text, { ...font, fontSize: '17px', align: 'center', lineSpacing: 4, strokeThickness: 4 }).setOrigin(0.5, 0));
     if (info.balls) {
-      // las cuatro bolas: azul, roja y verde hacen mitosis; la amarilla no
+      // las cuatro bolas, marcando cuales hacen mitosis en esta fase
       const y = top + H - 104;
       [3, 2, 1, 0].forEach((size, i) => {
         const x = cx - 180 + i * 120;
         const img = this.add.image(x, y, 'ball' + size).setScrollFactor(0).setDepth(21);
         img.setScale(46 / img.height);
         objs.push(img);
-        const yes = size !== 0;
+        const yes = this.mitosisSizes().includes(size);
         objs.push(this.add.text(x, y + 34, yes ? 'MITOSIS' : 'NO', { ...font, fontSize: '13px', color: yes ? '#ff8a8a' : '#9dff9d', strokeThickness: 3 }).setOrigin(0.5, 0));
       });
     }
@@ -655,6 +655,12 @@ class GameScene extends Phaser.Scene {
     return Math.pow(2, size - (this.refSize || 0));
   }
 
+  // tamanos que hacen mitosis en esta fase (regla de la fase > regla del acto > general)
+  mitosisSizes() {
+    const M = CFG.MITOSIS;
+    return this.rules.mitosisSizes || (M.SIZES_BY_ACT || {})[actOf(this.level)] || M.SIZES;
+  }
+
   mitosisCap() {
     return CFG.MITOSIS.CAP + (this.level - 1) * CFG.MITOSIS.CAP_PER_LEVEL;
   }
@@ -676,7 +682,7 @@ class GameScene extends Phaser.Scene {
     let next = null;
     for (const b of this.balls) {
       this.moveBall(b, dt);
-      if (!(this.rules.mitosisSizes || M.SIZES).includes(b.size)) { b.age = 0; continue; }
+      if (!this.mitosisSizes().includes(b.size)) { b.age = 0; continue; }
       b.age = (b.age || 0) + dt;
       if (b.turn || b.age < startWobble) continue;
       if (!this.canSplit(b)) { b.age = 0; continue; }
@@ -1241,6 +1247,22 @@ class GameScene extends Phaser.Scene {
     this.enemies.push({ x, dir: -side, hp: E.HP, spd: Phaser.Math.Between(E.SPEED[0], E.SPEED[1]), hurt: 0, kx: 0, walk: 0, h: 0, vy: 0, vx: 0, hopCd: 0, bob: 0, spr });
   }
 
+  // el minion revienta (navajazo o arpon); dir: hacia donde sale despedido
+  killEnemy(e, dir) {
+    const E = CFG.ENEMY;
+    const bot = CFG.FLOOR - e.h;
+    e.hp = 0;
+    e.hurt = E.HURT;
+    e.kx = dir * CFG.MELEE.KNOCK;
+    e.dead = 1.05;
+    e.spr.setAngle(0);
+    for (let k = 0; k < 16; k++) this.particles.push({ x: e.x, y: bot - 20, vx: Phaser.Math.Between(-140, 140) + dir * 60, vy: Phaser.Math.Between(-260, -60), life: 0.7, max: 0.7, color: Phaser.Utils.Array.GetRandom([0xf6f1e4, 0xffffff, 0xe6dfcf]), size: Phaser.Math.Between(3, 5) });
+    this.score += E.POINTS;
+    this.spark(e.x, bot - 25, 0xf6f1e4, 12);
+    this.cheer(Phaser.Math.Between(2, 4));
+    Sfx.play(this, 'sfx_pop', 0.7);
+  }
+
   updateEnemies(dt, time) {
     const E = CFG.ENEMY, MEL = CFG.MELEE;
     const p = this.player;
@@ -1257,6 +1279,24 @@ class GameScene extends Phaser.Scene {
     const slashing = p.slashT > 0 && st >= MEL.HIT_FROM && st <= MEL.HIT_TO;
     const pFeet = CFG.FLOOR - p.h;
     const R = this.playerRect();
+    // el navajazo tambien rompe las bolas que pillen a los lados (solo en horizontal)
+    if (slashing && this.state === 'play') {
+      const reachX = p.x + p.slashDir * MEL.REACH;
+      const lo = Math.min(p.x, reachX) - 4, hi = Math.max(p.x, reachX) + 4;
+      const yTop = pFeet - MEL.HEIGHT, yBot = pFeet + 6;
+      for (const b of this.balls.slice()) {
+        if (p.slashHits.has(b)) continue;
+        const r = CFG.BALL_RADIUS[b.size];
+        const nx = Phaser.Math.Clamp(b.x, lo, hi), ny = Phaser.Math.Clamp(b.y, yTop, yBot);
+        if ((b.x - nx) ** 2 + (b.y - ny) ** 2 < r * r) {
+          p.slashHits.add(b);
+          const n0 = this.balls.length - 1;   // popBall quita esta y anade las hijas al final
+          this.popBall(b);
+          for (const nb of this.balls.slice(n0)) p.slashHits.add(nb);   // las hijas no se rompen con el mismo golpe
+          Controls.rumble(70, 0.3, 0.2);
+        }
+      }
+    }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.dead) {
@@ -1359,6 +1399,17 @@ class GameScene extends Phaser.Scene {
       const hit = this.balls.find((b) => this.shotDist(b.x, b.y) < CFG.BALL_RADIUS[b.size] + 2);
       if (hit) {
         this.popBall(hit);
+        this.shot = null;
+      }
+    }
+    // Arpon contra minions (p. ej. si lo pilla saltando): lo revienta
+    if (this.shot && this.enemies.length) {
+      const E = CFG.ENEMY;
+      const en = this.enemies.find((e) => !e.dead && [0.2, 0.5, 0.8].some((f) => this.shotDist(e.x, CFG.FLOOR - e.h - E.H * f) < E.W / 2 + 2));
+      if (en) {
+        const tip = this.shotTip();
+        this.spark(tip.x, tip.y, 0xffffff, 6);
+        this.killEnemy(en, en.x < this.player.x ? -1 : 1);
         this.shot = null;
       }
     }
