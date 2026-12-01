@@ -261,9 +261,9 @@ const CFG = {
     TRAPS: {
       CHANCE: [0.2, 0.55],    // probabilidad de trampa con toda la vida -> casi sin vida
       KINDS: ['bomb', 'beam', 'radio'],
-      BOMB: { FUSE: 3, RADIUS: 85, SCALE: 2, GRAVITY: 900 },
-      BEAM: { LEN: 240, SCALE: 2, OUT: 0.8, STAND: 0.55, TOPPLE: 0.7, LIE: 1.0, GRAVITY: 1400 },
-      RADIO: { SCALE: 2, WAVES: 3, EVERY: 0.85, SPEED: 330, WAVE_H: 34, GRAVITY: 900 },
+      BOMB: { FUSE: 3, SWELL: 0.4, RADIUS: 72, SCALE: 2, GRAVITY: 900 },   // SWELL: lo que tarda en hincharse antes de explotar
+      BEAM: { LEN: 240, SCALE: 1, OUT: 0.8, STAND: 0.55, TOPPLE: 0.7, LIE: 1.0, GRAVITY: 1400 },
+      RADIO: { SCALE: 1, WAVES: 3, EVERY: 0.85, SPEED: 330, WAVE_H: 34, GRAVITY: 900 },
     },
   },
 
