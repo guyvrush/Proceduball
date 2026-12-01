@@ -67,6 +67,8 @@ const CFG = {
   //   HITBOX: altura de la caja de golpe por frame (fraccion de PLAYER_H), para pasar por debajo de las bolas
   //   COOLDOWN: espera tras terminar antes de poder repetir
   DASH: { FRAMES: [0.06, 0.08, 0.26, 0.12, 0.10], SPEED: 440, FADE_FROM: 3, HITBOX: [0.85, 0.6, 0.42, 0.62, 0.85], WIDTH: 1.3, COOLDOWN: 0.25 },
+  // Navajazo durante el dash (boton de cuchillo mientras te deslizas): corte a ras de suelo hacia delante
+  DASH_SLASH: { REACH: 74, BACK: 8, HEIGHT: 34 },
 
   // Volumen (0-1)
   MUSIC_VOLUME: 0.55,

@@ -88,7 +88,7 @@ class GameScene extends Phaser.Scene {
     this.player.poseT = 0;
     Object.assign(this.player, { h: 0, vy: 0, vx: 0, air: false, land: 0, knock: 0 });
     this.state = 'play';
-    this.player.dashT = -1; this.player.dashCd = 0; this.player.slashT = 0;
+    this.player.dashT = -1; this.player.dashCd = 0; this.player.slashT = 0; this.player.dashSlash = false;
     this.setBackground();
     // reglas especiales de esta fase y contador de bolas rotas por tamano
     this.rules = CFG.LEVEL_RULES[actOf(this.level) + '-' + stageOf(this.level)] || {};
@@ -466,8 +466,18 @@ class GameScene extends Phaser.Scene {
     if (p.dashT >= 0) {
       p.dashT += dt;
       const f = this.dashFrame();
+      // navajazo en mitad del dash: hasta que empieza a levantarse
+      if (c.melee && !p.dashSlash && f >= 0 && f <= 2 && p.hurt <= 0) {
+        p.dashSlash = true;
+        p.dashSlashT = 0;
+        p.slashDir = p.dashDir;
+        p.slashHits = new Set();
+        Sfx.play(this, 'sfx_slash', 0.8);
+      }
+      if (p.dashSlash) p.dashSlashT += dt;
       if (f < 0) {
         p.dashT = -1;
+        p.dashSlash = false;
         p.dashCd = D.COOLDOWN;
       } else {
         let k = 1;
@@ -546,6 +556,37 @@ class GameScene extends Phaser.Scene {
   }
 
   // Frame del dash (0..4) segun el tiempo, o -1 si ya ha terminado
+  // Sprite del dash con navajazo (o null si no hay navajazo): prepara, corta, se queda
+  // con el cuchillo extendido mientras se desliza y se levanta
+  dashSlashKey() {
+    const p = this.player;
+    if (!p.dashSlash) return null;
+    const f = this.dashFrame();
+    if (f < 0 || f >= 4) return null;
+    const st = p.dashSlashT;
+    if (f === 3) return 'dslash3';
+    if (st < 0.06 || f < 2) return 'dslash0';
+    return st < 0.16 ? 'dslash1' : 'dslash2';
+  }
+
+  // Caja de golpe del cuchillo en este momento (navajazo normal o desde el dash), o null
+  slashBox() {
+    const p = this.player, MEL = CFG.MELEE;
+    const feet = CFG.FLOOR - p.h;
+    const key = this.dashSlashKey();
+    if (key === 'dslash1' || key === 'dslash2') {
+      const DS = CFG.DASH_SLASH;
+      const a = p.x - p.slashDir * DS.BACK, b = p.x + p.slashDir * DS.REACH;
+      return { lo: Math.min(a, b), hi: Math.max(a, b), top: feet - DS.HEIGHT, bot: feet + 6, dir: p.slashDir };
+    }
+    const st = MEL.TIME - p.slashT;
+    if (p.slashT > 0 && st >= MEL.HIT_FROM && st <= MEL.HIT_TO) {
+      const reachX = p.x + p.slashDir * MEL.REACH;
+      return { lo: Math.min(p.x, reachX) - 4, hi: Math.max(p.x, reachX) + 4, top: feet - MEL.HEIGHT, bot: feet + 6, dir: p.slashDir };
+    }
+    return null;
+  }
+
   dashFrame() {
     let t = this.player.dashT;
     if (t < 0) return -1;
@@ -1275,15 +1316,11 @@ class GameScene extends Phaser.Scene {
       }
     }
     // golpe de navaja activo: franja delante del jugador, de la cintura al suelo
-    const st = MEL.TIME - p.slashT;
-    const slashing = p.slashT > 0 && st >= MEL.HIT_FROM && st <= MEL.HIT_TO;
-    const pFeet = CFG.FLOOR - p.h;
+    const box = this.slashBox();
     const R = this.playerRect();
     // el navajazo tambien rompe las bolas que pillen a los lados (solo en horizontal)
-    if (slashing && this.state === 'play') {
-      const reachX = p.x + p.slashDir * MEL.REACH;
-      const lo = Math.min(p.x, reachX) - 4, hi = Math.max(p.x, reachX) + 4;
-      const yTop = pFeet - MEL.HEIGHT, yBot = pFeet + 6;
+    if (box && this.state === 'play') {
+      const lo = box.lo, hi = box.hi, yTop = box.top, yBot = box.bot;
       for (const b of this.balls.slice()) {
         if (p.slashHits.has(b)) continue;
         const r = CFG.BALL_RADIUS[b.size];
@@ -1336,8 +1373,23 @@ class GameScene extends Phaser.Scene {
       if (e.kx) { e.kx *= Math.pow(0.02, dt); if (Math.abs(e.kx) < 5) e.kx = 0; }
       e.x = Phaser.Math.Clamp(e.x, -30, CFG.W + 30);
 
-      // choque con el jugador: le quita un corazon (si no es invulnerable) y rebota hacia atras
       const top = CFG.FLOOR - e.h - E.H, bot = CFG.FLOOR - e.h;
+
+      // navajazo del jugador (antes que el choque: si le das primero, no te toca)
+      if (box && !p.slashHits.has(e) && e.x + E.W / 2 > box.lo && e.x - E.W / 2 < box.hi && bot > box.top && top < box.bot) {
+        p.slashHits.add(e);
+        e.hp--;
+        e.hurt = E.HURT;
+        e.kx = box.dir * MEL.KNOCK;
+        e.vx = 0;
+        e.hopCd = Math.max(e.hopCd, 0.6);
+        this.cameras.main.shake(80, 0.004);
+        Controls.rumble(70, 0.3, 0.2);
+        if (e.hp <= 0) { this.killEnemy(e, box.dir); continue; }
+        for (let k = 0; k < 5; k++) this.particles.push({ x: e.x, y: bot - 20, vx: Phaser.Math.Between(-140, 140) + box.dir * 60, vy: Phaser.Math.Between(-260, -60), life: 0.7, max: 0.7, color: Phaser.Utils.Array.GetRandom([0xf6f1e4, 0xffffff, 0xe6dfcf]), size: Phaser.Math.Between(3, 5) });
+      }
+
+      // choque con el jugador: le quita un corazon (si no es invulnerable) y rebota hacia atras
       if (this.state === 'play' && e.hurt <= 0 && e.x + E.W / 2 > R.left && e.x - E.W / 2 < R.right && bot > R.top && top < R.bottom) {
         if (p.inv <= 0) this.hitPlayer();
         const away = e.x < p.x ? -1 : 1;
@@ -1345,32 +1397,6 @@ class GameScene extends Phaser.Scene {
         e.vy = -E.BOUNCE_VY;
         e.h = Math.max(e.h, 0.01);
         e.hopCd = E.HOP_EVERY;
-      }
-
-      // navajazo del jugador
-      if (slashing && !p.slashHits.has(e)) {
-        const reachX = p.x + p.slashDir * MEL.REACH;
-        const lo = Math.min(p.x, reachX) - 4, hi = Math.max(p.x, reachX) + 4;
-        if (e.x + E.W / 2 > lo && e.x - E.W / 2 < hi && bot > pFeet - MEL.HEIGHT && top < pFeet + 6) {
-          p.slashHits.add(e);
-          e.hp--;
-          e.hurt = E.HURT;
-          e.kx = p.slashDir * MEL.KNOCK;
-          e.vx = 0;
-          e.hopCd = Math.max(e.hopCd, 0.6);
-          this.cameras.main.shake(80, 0.004);
-          Controls.rumble(70, 0.3, 0.2);
-          // algodon que se escapa
-          for (let k = 0; k < (e.hp <= 0 ? 16 : 5); k++) this.particles.push({ x: e.x, y: bot - 20, vx: Phaser.Math.Between(-140, 140) + p.slashDir * 60, vy: Phaser.Math.Between(-260, -60), life: 0.7, max: 0.7, color: Phaser.Utils.Array.GetRandom([0xf6f1e4, 0xffffff, 0xe6dfcf]), size: Phaser.Math.Between(3, 5) });
-          if (e.hp <= 0) {
-            e.dead = 1.05;
-            this.score += E.POINTS;
-            this.spark(e.x, bot - 25, 0xf6f1e4, 12);
-            this.cheer(Phaser.Math.Between(2, 4));
-            Sfx.play(this, 'sfx_pop', 0.7);
-            continue;
-          }
-        }
       }
 
       // dibujo: un munequito rigido. En el suelo se balancea de un pie a otro (como cuando un
@@ -1515,7 +1541,7 @@ class GameScene extends Phaser.Scene {
 
   // fireX: si el golpe es de fuego, x de donde viene (sale despedido al lado contrario)
   hitPlayer(fireX) {
-    this.player.dashT = -1;   // un golpe corta el dash
+    this.player.dashT = -1; this.player.dashSlash = false;   // un golpe corta el dash
     const p = this.player;
     this.hearts--;
     p.inv = CFG.HURT_TIME;
@@ -1743,7 +1769,7 @@ class GameScene extends Phaser.Scene {
       key = this.textures.exists('slash0') ? 'slash' + Math.min(nf - 1, Math.floor(t * nf)) : 'aim0';
       flip = p.slashDir < 0;
     } else if (this.dashFrame() >= 0) {
-      key = 'dash' + this.dashFrame();
+      key = this.dashSlashKey() || 'dash' + this.dashFrame();
       flip = p.dashDir < 0;
     } else if (p.land > 0) {
       key = 'land';
