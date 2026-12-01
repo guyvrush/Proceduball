@@ -244,7 +244,7 @@ const CFG = {
     Y_MIN: 235, Y_MAX: 295,   // altura de la barbilla: siempre en la mitad de arriba
     MOVE_SPEED: 560,
     MOVE_TIME: [1.1, 1.9],    // vuela de un sitio a otro este rato antes de vomitar
-    VOMIT: [0.15, 0.35, 0.45, 0.35, 0.3, 0.45],   // duracion de cada frame del vomito (v0..v5)
+    VOMIT: [0.07, 0.12, 0.16, 0.12, 0.12, 0.28],   // duracion de cada frame del vomito (v0..v5): fluido, sin pararse en cada mueca
     MAX_BALLS: 4,
     BALL_SPEED: 330,
     BALL_SCALE: 2.42,
@@ -261,7 +261,7 @@ const CFG = {
     TRAPS: {
       CHANCE: [0.2, 0.55],    // probabilidad de trampa con toda la vida -> casi sin vida
       KINDS: ['bomb', 'beam', 'radio'],
-      BOMB: { FUSE: 3, SWELL: 0.4, RADIUS: 72, SCALE: 2, GRAVITY: 900 },   // SWELL: lo que tarda en hincharse antes de explotar
+      BOMB: { FUSE: 3, SWELL: 0.45, RADIUS: 72, SCALE: 2, GRAVITY: 2000, BOUNCE: 0.3 },   // cae a plomo y da rebotitos de metal; SWELL: lo que tarda en hincharse
       BEAM: { LEN: 240, SCALE: 1, OUT: 0.8, STAND: 0.55, TOPPLE: 0.7, LIE: 1.0, GRAVITY: 1400 },
       RADIO: { SCALE: 1, PLAY: 7.2, EVERY: 1.4, SPEED: 330, WAVE_H: 34, GRAVITY: 900, DUCK: 0.25 },   // suena 7,2 s (y baja la musica); una onda cada EVERY
     },
@@ -298,6 +298,8 @@ const CFG = {
     LAUNCH_PER_HIT: 0.3,      // + esto por cada golpe extra
     AIM_MAX: 0.55,            // autoapuntado: como mucho se desvia esto (rad) de la direccion del golpe
     UP: -0.12,                // sin objetivo delante sale un pelin hacia arriba
+    BOSS_MAX_ANGLE: 1.4,      // si el boss esta delante y no hay que mandarlo casi vertical (80 grados), va a por el
+    HOMING: 2.6,              // y lo persigue un poco (giro en rad/s) mientras siga delante
     HIT_POINTS: 100,
     CHAIN_TIME: 3,            // segundos para enlazar el multiplicador con otro golpe
     BONUS_TIME: 10,           // luego multiplica tus puntos durante este rato
@@ -384,9 +386,15 @@ CFG.viewSize = () => {
   const h = (r && r.height) || document.documentElement.clientHeight || window.innerHeight;
   return { w, h };
 };
+CFG.standalone = () => !!(navigator.standalone || (window.matchMedia && (window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches)));
 CFG.autoOX = () => {
   const v = CFG.viewSize();
-  const a = v.w / Math.max(1, v.h);
+  let a = v.w / Math.max(1, v.h);
+  // abierta como app (icono en la pantalla de inicio) ocupa toda la pantalla: se usa la forma
+  // de la pantalla, que no depende de que el navegador haya terminado de medir al arrancar
+  if (CFG.TOUCH && CFG.standalone() && screen.width && screen.height) {
+    a = Math.max(a, Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height));
+  }
   if (!(a > 1.8)) return 0;
   return Math.min(240, Math.max(0, Math.round((CFG.H * a - CFG.W) / 2)));
 };
