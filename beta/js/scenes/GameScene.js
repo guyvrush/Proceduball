@@ -54,6 +54,7 @@ class GameScene extends Phaser.Scene {
     this.state = 'play';       // play | clear | down (perdio una vida) | over
     this.timer = 0;
     this.paused = false;
+    this.events.once('shutdown', () => this.clearTraps());   // que el radiocasete no siga sonando en el menu
 
     const font = { fontFamily: 'Consolas, "Courier New", monospace', color: '#ffffff' };
     // HUD: retrato + vidas a la izquierda, puntos en el centro, corazones a la derecha
@@ -413,6 +414,7 @@ class GameScene extends Phaser.Scene {
 
     if (c.pause) {
       this.paused = !this.paused;
+      for (const o of this.traps) if (o.snd) { if (this.paused) o.snd.pause(); else o.snd.resume(); }   // el radiocasete tambien se pausa
       Touch.setPaused(this.paused);
       if (this.paused) this.showBanner('PAUSA', Touch.enabled ? 'Pausa otra vez para seguir  ·  casa: salir al menú' : 'Start / P para seguir  ·  Y / ESC: salir al menú');
       else this.showBanner('', '');
@@ -1326,7 +1328,7 @@ class GameScene extends Phaser.Scene {
           const T = B.TRAPS, frac = b.hp / b.max;
           const chance = T.CHANCE[0] + (T.CHANCE[1] - T.CHANCE[0]) * (1 - frac);
           b.item = Math.random() < chance || this.fballs.length >= B.MAX_BALLS ? Phaser.Utils.Array.GetRandom(T.KINDS) : 'ball';
-          if (b.item === 'beam' && this.traps.some((o) => o.type === 'beam')) b.item = 'bomb';   // una viga cada vez
+          if ((b.item === 'beam' || b.item === 'radio') && this.traps.some((o) => o.type === b.item)) b.item = 'bomb';   // una viga / un radiocasete cada vez
           b.dur = B.VOMIT.slice();
           if (b.item === 'beam') b.dur[4] = T.BEAM.OUT + 0.15;   // tragasables: la viga sale despacio
           b.spat = false; this.bossState('vomit');
@@ -1537,9 +1539,19 @@ class GameScene extends Phaser.Scene {
         } else {
           if (hit) { this.breakTrap(o); continue; }
           if (o.ground) {
+            // al caer se pone a sonar (la musica baja mientras tanto)
+            if (!o.played) {
+              o.played = true;
+              o.snd = this.sound.add('sfx_radio', { volume: CFG.SFX_VOLUME });
+              o.snd.play();
+              o.playT = 0;
+              if (Music.current) Music.current.setVolume(CFG.MUSIC_VOLUME * C.DUCK);
+            }
+            o.playT += dt;
+            if (o.playT >= C.PLAY) this.stopRadio(o);   // se acaba la cancion: la musica vuelve
             // suelta ondas sonicas a ras de suelo hacia los dos lados
             o.waveT -= dt;
-            if (o.waveT <= 0 && o.waves < C.WAVES) {
+            if (o.waveT <= 0 && o.playT < C.PLAY - 0.5) {
               o.waves++; o.waveT = C.EVERY; o.pulse = 0;
               (o.wl = o.wl || []).push({ x: o.x, d: -1 }, { x: o.x, d: 1 });
               this.cameras.main.shake(60, 0.003);
@@ -1547,7 +1559,7 @@ class GameScene extends Phaser.Scene {
             }
             // los conos de los altavoces vibran y se salen con cada onda
             o.pulse += dt;
-            const fr = o.pulse < 0.09 ? 2 : o.pulse < 0.18 ? 3 : o.pulse < 0.3 ? 4 : (o.waveT < 0.1 && o.waves < C.WAVES ? 1 : 0);
+            const fr = o.pulse < 0.09 ? 2 : o.pulse < 0.18 ? 3 : o.pulse < 0.3 ? 4 : (o.waveT < 0.1 && o.playT < C.PLAY - 0.5 ? 1 : 0);
             o.spr.setTexture('radiof' + fr);
           }
           o.spr.setPosition(Math.round(o.x), Math.round(o.y));
@@ -1566,7 +1578,7 @@ class GameScene extends Phaser.Scene {
             if (Math.abs(w.x - p.x) < 18 && p.h < C.WAVE_H) hurt();
           }
           if (o.wl) o.wl = o.wl.filter((w) => w.x > -40 && w.x < CFG.W + 40);
-          if (o.waves >= C.WAVES && (!o.wl || !o.wl.length)) { this.breakTrap(o, true); continue; }
+          if (o.playT >= C.PLAY && (!o.wl || !o.wl.length)) { this.breakTrap(o, true); continue; }
         }
       } else if (o.type === 'beam') {
         const C = T.BEAM, S = C.SCALE;
@@ -1632,6 +1644,7 @@ class GameScene extends Phaser.Scene {
 
   breakTrap(o, quiet) {
     o.dead = true;
+    this.stopRadio(o);
     if (!quiet) {
       for (let k = 0; k < 14; k++) this.particles.push({ x: o.x, y: o.y - o.h / 2, vx: Phaser.Math.Between(-200, 200), vy: Phaser.Math.Between(-240, 60), life: 0.5, max: 0.5, color: Phaser.Utils.Array.GetRandom([0x555a66, 0xaa2a40, 0xd8e0ee]), size: 4 });
       Sfx.play(this, 'sfx_pop', 0.6);
@@ -1640,8 +1653,15 @@ class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: o.spr, alpha: 0, duration: quiet ? 300 : 60, onComplete: () => o.spr.destroy() });
   }
 
+  // el radiocasete deja de sonar (si lo rompes se corta en seco) y la musica vuelve
+  stopRadio(o) {
+    if (!o.snd) return;
+    o.snd.stop(); o.snd.destroy(); o.snd = null;
+    if (Music.current && !(this.traps || []).some((t) => t !== o && t.snd)) Music.current.setVolume(CFG.MUSIC_VOLUME);
+  }
+
   clearTraps() {
-    for (const o of this.traps || []) if (o.spr && o.spr.active) o.spr.destroy();
+    for (const o of this.traps || []) { this.stopRadio(o); if (o.spr && o.spr.active) o.spr.destroy(); }
     this.traps = [];
     if (this.trapG) this.trapG.clear();
   }
