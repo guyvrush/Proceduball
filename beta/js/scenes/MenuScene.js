@@ -29,7 +29,7 @@ class MenuScene extends Phaser.Scene {
     mt.setFilter(Phaser.Textures.FilterMode.LINEAR);
     const mi = mt.getSourceImage();
     this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max((CFG.H + 2 * CFG.OY) / mi.height, (CFG.W + 2 * CFG.OX) / mi.width));
-    this.add.image(RX, 18, 'logo').setOrigin(0.5, 0);
+    this.logoImg = this.add.image(RX, 18, 'logo').setOrigin(0.5, 0);
 
     // panel semitransparente detras de las opciones para que se lean
     this.panel = this.add.graphics();
@@ -65,7 +65,14 @@ class MenuScene extends Phaser.Scene {
     // etiqueta del canal: BETA (naranja) o DEMO (la version oficial, de momento solo el acto 1)
     const tag = CFG.BETA ? 'BETA' : 'DEMO';
     ver.setColor(CFG.BETA ? '#ffb347' : '#7fe0ff');
-    this.add.text(-CFG.OX + 14, -CFG.OY + 10, tag, { ...font, fontSize: '22px', color: '#1a1a1a', backgroundColor: CFG.BETA ? '#ff8c1e' : '#3bc8f0', padding: { x: 8, y: 3 } }).setDepth(50);
+    // etiqueta como la del arte de Steam, pegada a la esquina del logo
+    const lg = this.logoImg;
+    const bx = lg.x + lg.displayWidth / 2 - 6, by = lg.y + lg.displayHeight - 6;
+    const bt = this.add.text(bx, by, tag, { fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '26px', fontStyle: 'bold', color: '#000000' }).setOrigin(1, 1).setDepth(51);
+    const bg = this.add.graphics().setDepth(50);
+    const pw = bt.width + 22, ph = bt.height + 8;
+    bg.fillStyle(CFG.BETA ? 0xff8c1e : 0x3bc8f0, 1).fillRoundedRect(bx - pw + 11, by - ph + 4, pw, ph, 8);
+    bg.lineStyle(3, 0x000000, 1).strokeRoundedRect(bx - pw + 11, by - ph + 4, pw, ph, 8);
     fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText(tag + ' v' + j.version)).catch(() => {});
 
     Music.play(this, 'music_menu');
