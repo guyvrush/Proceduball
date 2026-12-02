@@ -6,7 +6,7 @@ const SPRITES = [
   'boss2_j0', 'boss2_j1', 'boss2_j2', 'boss2_j3', 'boss2_j4', 'boss2_j5', 'boss2_p0', 'boss2_p1', 'boss2_p2', 'boss2_p3', 'boss2_p4',
   'flame0', 'flame1', 'flame2', 'flame3',
   'fireL0', 'fireL1', 'fireL2', 'fireS0', 'fireS1', 'fireS2',
-  'breath1', 'breath2', 'bg_act1', 'bg_act2', 'bg_act2_front', 'bg_act3', 'ground_act3', 'ground', 'face', 'face_hurt', 'heart', 'heart_empty',
+  'breath1', 'breath2', 'bg_act1', 'bg_act2', 'bg_act2_front', 'bg_act3', 'ground_act3', 'bg_act3_hell', 'ground_act3_hell', 'ground', 'face', 'face_hurt', 'heart', 'heart_empty',
   'ball0', 'ball1', 'ball2', 'ball3', 'boss_rage', 'burn', 'menu_bg', 'logo',
 ];
 for (let k = 0; k < 6; k++) SPRITES.push('aim' + k, 'tor' + k);

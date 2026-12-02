@@ -113,7 +113,15 @@ class GameScene extends Phaser.Scene {
     this.enemyT = this.waves ? this.waves.FIRST : 0;
     Music.play(this, isBossLevel(this.level) ? 'music_boss' : 'music_level');
 
-    if (isBossLevel(this.level)) {
+    if (this.finaleLevel !== this.level) this.finaleDone = false;
+    if (isBossLevel(this.level) && this.finaleDone && CFG.FINALE && actOf(this.level) === CFG.FINALE.ACT) {
+      // si pierdes una vida contra el jefe final, vuelves directamente a el
+      this.bg.setTexture(this.extTexture(CFG.FINALE.BG, 1, 0));
+      this.ground.setTexture(this.extTexture(CFG.FINALE.GROUND, 0, 1));
+      this.bgAct = null;
+      this.createBoss('final');
+      this.showBanner('¡JEFE FINAL!', this.boss.cfg.NAME, 1.8);
+    } else if (isBossLevel(this.level)) {
       this.createBoss();
       this.showBanner(actName(this.level), '¡JEFE! · ' + this.boss.cfg.NAME, 1.8);
     } else {
@@ -911,10 +919,10 @@ class GameScene extends Phaser.Scene {
   // --------------------------------------------------------------------------
   // Boss
   // --------------------------------------------------------------------------
-  createBoss() {
-    if (actOf(this.level) === 2) { this.createHead(); return; }
-    if (actOf(this.level) === 3) { this.createMouth(); return; }
-    const B = CFG.BOSS;
+  createBoss(kind) {
+    if (!kind && actOf(this.level) === 2) { this.createHead(); return; }
+    if (!kind && actOf(this.level) === 3) { this.createMouth(); return; }
+    const B = kind === 'final' ? { ...CFG.BOSS, NAME: CFG.FINALE.NAME } : CFG.BOSS;
     const spr = this.add.image(CFG.W / 2, -120, 'boss0').setScale(B.SCALE).setDepth(4);
     const flames = [-1, 1].map((side) => this.add.image(0, 0, 'flame0')
       .setOrigin(side < 0 ? 1 : 0, 0.5)
@@ -1359,6 +1367,7 @@ class GameScene extends Phaser.Scene {
         b.y += 25 * dt;
         if (b.t >= 1.8) {
           this.destroyBoss();
+          if (CFG.FINALE && actOf(this.level) === CFG.FINALE.ACT && !this.finaleDone) { this.startFinale(); return; }   // ¡sorpresa!
           if (CFG.DEMO_END_AFTER_BOSS && actOf(this.level) >= CFG.DEMO_LAST_ACT) this.endDemo(B.POINTS_KILL);
           else this.levelCleared(B.POINTS_KILL);
           return;
@@ -1751,6 +1760,34 @@ class GameScene extends Phaser.Scene {
   clearFballs() {
     for (const f of this.fballs || []) f.spr.destroy();
     this.fballs = [];
+  }
+
+  // ¡Sorpresa! El estadio se vuelve infernal y sale el jefe final
+  startFinale() {
+    const F = CFG.FINALE;
+    this.finaleDone = true; this.finaleLevel = this.level;
+    this.state = 'clear'; this.timer = Infinity;
+    Music.stop();
+    this.player.inv = 6;
+    this.cameras.main.shake(2200, 0.012);
+    Controls.rumble(1800, 0.6, 1);
+    this.time.delayedCall(500, () => this.showBanner('¿¡QUÉ!?', 'Algo se despierta bajo el estadio...', 1.8));
+    this.time.delayedCall(1500, () => {
+      // el estadio arde
+      this.cameras.main.flash(500, 255, 60, 20);
+      this.bg.setTexture(this.extTexture(F.BG, 1, 0));
+      this.ground.setTexture(this.extTexture(F.GROUND, 0, 1));
+      this.bgAct = null;
+      for (let k = 0; k < 40; k++) this.particles.push({ x: Phaser.Math.Between(0, CFG.W), y: CFG.FLOOR - 4, vx: Phaser.Math.Between(-60, 60), vy: Phaser.Math.Between(-420, -120), life: 1.1, max: 1.1, color: Phaser.Utils.Array.GetRandom([0xff3b1f, 0xff8a1f, 0xffd23f]), size: Phaser.Math.Between(3, 6) });
+      Sfx.play(this, 'sfx_hurt', 0.8);
+    });
+    this.time.delayedCall(3200, () => {
+      Music.play(this, 'music_boss');
+      this.createBoss('final');
+      this.showBanner('¡JEFE FINAL!', F.NAME, 1.8);
+      this.state = 'play';
+      this.timer = 0;
+    });
   }
 
   // minion lanzado al aire desde la cabeza del boss (cae y se pone a andar)

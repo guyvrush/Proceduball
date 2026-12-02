@@ -305,6 +305,14 @@ const CFG = {
     BONUS_TIME: 10,           // luego multiplica tus puntos durante este rato
   },
 
+  // Jefe sorpresa: al derrotar al boss del acto 3 el estadio se vuelve infernal y aparece
+  // el demonio final (de momento con los sprites del demonio del acto 1).
+  FINALE: {
+    ACT: 3,
+    BG: 'bg_act3_hell', GROUND: 'ground_act3_hell',
+    NAME: 'EL DEMONIO FINAL',
+  },
+
   RUMBLE_STOMP: { ms: 450, weak: 1, strong: 1 },   // la cabeza cae al suelo
 
   // Bolas de fuego del boss: no se rompen; empiezan en tamano 1 (mediano)
