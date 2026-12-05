@@ -242,6 +242,7 @@ function G.frame(x, y, w, h, c, a, lw)
 end
 
 -- Imagen en pantalla real (pantalla de abajo, menus): esquina (x, y), escala k
+G.linear = {}
 function G.pic(key, x, y, k, o)
   local im = G.image(key)
   if not im then return 0, 0 end
@@ -249,7 +250,13 @@ function G.pic(key, x, y, k, o)
   lg.setColor(1, 1, 1, o.alpha or 1)
   local ox = (o.ox or 0) * im:getWidth()
   local oy = (o.oy or 0) * im:getHeight()
-  lg.draw(im, math.floor(x + par() + 0.5), math.floor(y + 0.5), 0, k or 1, k or 1, ox, oy)
+  if o.smooth then
+    -- posicion con decimales (movimiento suave): la imagen debe tener filtro lineal
+    if not G.linear[key] and im.setFilter then G.linear[key] = true; pcall(im.setFilter, im, "linear", "linear") end
+    lg.draw(im, x + par(), y, 0, k or 1, k or 1, ox, oy)
+  else
+    lg.draw(im, math.floor(x + par() + 0.5), math.floor(y + 0.5), 0, k or 1, k or 1, ox, oy)
+  end
   lg.setColor(1, 1, 1, 1)
   return im:getWidth() * (k or 1), im:getHeight() * (k or 1)
 end

@@ -32,9 +32,17 @@ x0 = (sw - W) // 2
 sky.resize((sw, 240), Image.LANCZOS).crop((x0, 0, x0 + W, 240)).save(os.path.join(DST, 'menu_sky.png'))
 
 hero = key(os.path.join(ART, 'menu_hero_key.png'))
+# sin la punta del gancho: solo la cuerda, que se funde con el arpon del logo
+ha = np.array(hero)
+CUT0, CUT1 = 1350, 1412        # la cuerda se desvanece entre estas x (pixeles fuente)
+ramp = np.clip((CUT1 - np.arange(ha.shape[1])) / (CUT1 - CUT0), 0, 1)
+ha[:300, :, 3] = (ha[:300, :, 3] * ramp[None, :]).astype(np.uint8)
+hero = Image.fromarray(ha, 'RGBA')
+hero.save(os.path.join(DST, '..', 'hero_full_cut.png')) if os.environ.get('KEEP_FULL') else None
 hero = hero.resize((sw, 240), Image.LANCZOS).crop((x0, 0, x0 + W, 240))
 bb = hero.getbbox()
-hero.crop(bb).save(os.path.join(DST, 'menu_hero.png'))
+hero.save(os.path.join(DST, 'menu_hero.png'))   # lienzo entero (412x240): se dibuja en (-6, 0)
+print('origen heroe', bb[0], bb[1])
 
 balls = key(os.path.join(ART, 'menu_balls_key.png'))
 al = np.array(balls)[..., 3] > 0

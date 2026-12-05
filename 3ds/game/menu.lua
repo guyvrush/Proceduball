@@ -31,14 +31,14 @@ function M.drawMenuBg(t)
         local sp = 0.9 + (i % 4) * 0.17
         local x = b[2] + math.sin(t * sp * 0.7 + i * 1.7) * amp * 0.5
         local y = b[3] + math.sin(t * sp + i * 2.3) * amp
-        G.pic(b[1], x, y, 1, { ox = 0.5, oy = 0.5 })
+        G.pic(b[1], x, y, 1, { ox = 0.5, oy = 0.5, smooth = true })
       end
     end
   end
   balls(4, 6)          -- pequenas
   balls(3, 3.9)        -- medianas
   G.layer(2)
-  if G.image("menu_hero") then G.pic("menu_hero", -6 + 11, 0, 1) end
+  if G.image("menu_hero") then G.pic("menu_hero", -6, 0, 1) end
   balls(-2, 0)         -- grandes, por delante del prota
 end
 
