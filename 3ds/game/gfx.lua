@@ -144,6 +144,7 @@ function G.font(size)
   return f
 end
 
+local OUTLINE = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
 -- Texto con borde negro en coordenadas de pantalla. align: "left" | "center" | "right"
 function G.text(str, x, y, o)
   o = o or {}
@@ -169,11 +170,7 @@ function G.text(str, x, y, o)
   local st = o.stroke == nil and 1 or o.stroke
   if st > 0 then
     lg.setColor(0, 0, 0, a)
-    for dx = -st, st do
-      for dy = -st, st do
-        if dx ~= 0 or dy ~= 0 then lg.printf(str, X + dx, y + dy, wrapW, align) end
-      end
-    end
+    for _, d in ipairs(OUTLINE) do lg.printf(str, X + d[1] * st, y + d[2] * st, wrapW, align) end
   end
   lg.setColor(rgb(o.color or 0xffffff, a))
   lg.printf(str, X, y, wrapW, align)

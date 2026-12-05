@@ -6,6 +6,8 @@ AI=$(ls az/*.AppImage | head -1)
 chmod +x "$AI"
 ( cd az && "./$(basename "$AI")" --appimage-extract >/dev/null )
 BIN=az/squashfs-root/AppRun
+for f in az/squashfs-root/usr/bin/*; do ldd "$f" 2>/dev/null | grep "not found" | sed "s|^|$(basename $f): |"; done | sort -u > shots/missing-libs.txt
+cat shots/missing-libs.txt
 export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
 Xvfb :99 -screen 0 1280x960x24 & XP=$!
 export DISPLAY=:99
