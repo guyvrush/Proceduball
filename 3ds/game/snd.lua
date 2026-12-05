@@ -18,13 +18,15 @@ function A.music(key)
   local s = source(key, "stream")
   if not s then return end
   s:setLooping(true)
+  A.muted, A.duckK = false, 1
   s:setVolume(A.musicVol)
   s:play()
   A.current, A.key = s, key
 end
 
 function A.duck(k)
-  if A.current then A.current:setVolume(A.musicVol * (k or 1)) end
+  A.duckK = k or 1
+  if A.current and not A.muted then A.current:setVolume(A.musicVol * A.duckK) end
 end
 
 function A.stop()
@@ -32,9 +34,11 @@ function A.stop()
   A.current, A.key = nil, nil
 end
 
+-- En pausa se silencia en vez de pausar: Source:pause() de LovePotion cuelga la consola
+A.muted = false
 function A.pauseMusic(on)
-  if not A.current then return end
-  if on then A.current:pause() else A.current:play() end
+  A.muted = on
+  if A.current then A.current:setVolume(on and 0 or A.musicVol * (A.duckK or 1)) end
 end
 
 -- efectos: varias copias por efecto para que se puedan solapar. Se crean todas al

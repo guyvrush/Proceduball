@@ -8,7 +8,9 @@ local M = {}
 M.__index = M
 
 local BTN_Y0, BTN_H, BTN_GAP = 40, 34, 8
-local LV_X0, LV_DX, LV_W, LV_Y1, LV_DY = 10, 102, 96, 88, 38
+local LV_X0, LV_DX, LV_W, LV_Y1, LV_DY = 10, 102, 96, 50, 50
+local BOSS_FACE = { "boss0", "boss2_j0", "boss3_a0" }
+local BOSS_NAME = { CFG.BOSS.NAME, CFG.BOSS2.NAME, CFG.BOSS3.NAME }
 
 function M.new(app, page)
   local self = setmetatable({}, M)
@@ -19,6 +21,8 @@ function M.new(app, page)
   self.starting = nil
   self.toast, self.toastT = nil, 0
   self.pick = Save.get("lastPicked", 1)
+  if self.pick > CFG.DEMO_LAST_ACT * 3 then self.pick = 1 end
+  self.lvView = CFG.actOf(self.pick)
   A.music("music_menu")
   return self
 end
@@ -66,7 +70,7 @@ function M:update(dt, c)
     if self.starting.t <= 0 then self.app:startGame(self.starting.level) end
     return
   end
-  if self.page == "levels" then return self:updateLevels(c) end
+  if self.page == "levels" then return self:updateLevels(c, dt) end
   local n = #self:items()
   if c.navUp then self.sel = (self.sel - 2) % n + 1; A.sfx("sfx_move", 0.7) end
   if c.navDown then self.sel = self.sel % n + 1; A.sfx("sfx_move", 0.7) end
@@ -79,7 +83,10 @@ function M:update(dt, c)
   end
 end
 
-function M:updateLevels(c)
+function M:updateLevels(c, dt)
+  local target = CFG.actOf(self.pick)
+  self.lvView = self.lvView + (target - self.lvView) * math.min(1, (dt or 0.016) * 9)
+  if math.abs(target - self.lvView) < 0.002 then self.lvView = target end
   local n = self:levelCount()
   local p = self.pick
   -- izquierda / derecha: acto (misma fase); arriba / abajo: fase dentro del acto
@@ -133,27 +140,56 @@ end
 
 function M:drawTop()
   if self.sub then self.sub:drawTop(); return end
+  if self.page == "levels" then return self:drawLevelsTop() end
   G.layer(5)
   G.pic("menu_bg", -6, 0, 1)
   G.layer(-1)
   local lw, lh = G.pic("logo", 290 - 105, 6, 1)
   self:badge(290 + 105 - 4, 6 + lh - 14)
-  if self.page == "levels" then
-    local lv = self.pick
-    local act = CFG.actOf(lv)
-    G.box(0, 150, 400, 90, 0x0a0820, 0.75)
-    G.text("SELECTOR DE NIVELES", 200, 156, { size = 14, align = "center", color = 0xffd23f })
-    G.text(CFG.actName(lv) .. (CFG.isBossLevel(lv) and "  ·  JEFE" or ""), 200, 180, { size = 22, align = "center" })
-    G.text("A: jugar · B: volver", 200, 214, { size = 11, align = "center", color = 0xc4ccd8 })
-  else
-    local best = Save.get("record", 0)
-    G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 290, 6 + lh + 10, { size = 13, align = "center", color = 0x3bceac })
-  end
+  local best = Save.get("record", 0)
+  G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 290, 6 + lh + 10, { size = 13, align = "center", color = 0x3bceac })
   G.text((CFG.BETA and "BETA v" or "DEMO v") .. CFG.VERSION .. " · 3DS", 396, 224, { size = 10, align = "right", color = CFG.BETA and 0xffb347 or 0x7fe0ff })
   if self.starting and math.floor(self.time / 0.08) % 2 == 0 then
     G.box(0, 0, 400, 240, 0xffe678, 0.25)
   end
   G.layer(0)
+end
+
+-- Selector (pantalla de arriba): el escenario del acto en grande, que se desliza al cambiar
+-- de acto; en las fases de jefe, su cara en el centro
+function M:drawLevelsTop()
+  G.box(0, 0, 400, 240, 0x000000)
+  for act = 1, CFG.DEMO_LAST_ACT do
+    local dx = (act - self.lvView) * 430
+    if dx > -440 and dx < 440 then
+      local info = CFG.ACTS[math.min(act, #CFG.ACTS)]
+      G.layer(5)
+      local im = G.image(info.bg)
+      if im then
+        local k = 240 / im:getHeight()
+        G.pic(info.bg, 200 + dx, 0, k, { ox = 0.5 })
+      end
+      G.layer(0)
+      if CFG.isBossLevel(self.pick) and act == CFG.actOf(self.pick) then
+        local face = G.image(BOSS_FACE[act])
+        if face then
+          G.layer(-2)
+          local pulse = 1 + 0.03 * math.sin(self.time * 4)
+          G.pic(BOSS_FACE[act], 200 + dx, 104, 130 / face:getHeight() * pulse, { ox = 0.5, oy = 0.5 })
+          G.layer(0)
+        end
+      end
+    end
+  end
+  local lv = self.pick
+  G.layer(-1)
+  G.box(0, 184, 400, 56, 0x0a0820, 0.8)
+  local t = CFG.actName(lv)
+  if CFG.isBossLevel(lv) then t = t .. "  ·  " .. BOSS_NAME[CFG.actOf(lv)] end
+  G.text(t, 200, 190, { size = 20, align = "center", color = CFG.isBossLevel(lv) and 0xff5a5a or 0xffffff })
+  G.text("A: jugar · B: volver", 200, 220, { size = 11, align = "center", color = 0xc4ccd8 })
+  G.layer(0)
+  if self.starting and math.floor(self.time / 0.08) % 2 == 0 then G.box(0, 0, 400, 240, 0xffe678, 0.25) end
 end
 
 function M:drawBottom()
@@ -174,31 +210,23 @@ function M:drawBottom()
   G.text("Cruceta: elegir · A: aceptar · B: volver\nTambién puedes tocar las opciones", 160, 196, { size = 10, align = "center", color = 0xc4ccd8 })
 end
 
--- Selector: una miniatura por acto (solo de guia) y debajo sus fases en columna
+-- Selector (pantalla tactil): una columna de fases por acto
 function M:drawLevels()
   G.text("ELIGE FASE", 160, 6, { size = 14, align = "center", color = 0xffd23f })
   for act = 1, CFG.DEMO_LAST_ACT do
     local x = LV_X0 + (act - 1) * LV_DX
     local cur = CFG.actOf(self.pick) == act
-    local info = CFG.ACTS[math.min(act, #CFG.ACTS)]
-    G.box(x, 24, LV_W, 54, cur and 0xffd23f or 0x2a2150)
-    if G.image(info.bg) then
-      love.graphics.setScissor(x + 2, 26, LV_W - 4, 50)
-      G.pic(info.bg, x + 2 - 4, 26 - 6, 0.24)
-      love.graphics.setScissor()
-    end
-    if not cur then G.box(x + 2, 26, LV_W - 4, 50, 0x000000, 0.35) end
-    G.text("ACTO " .. act, x + LV_W / 2, 60, { size = 11, align = "center" })
+    G.text("ACTO " .. act, x + LV_W / 2, 28, { size = 12, align = "center", color = cur and 0xffd23f or 0x9a94c0 })
     for st = 1, 3 do
       local i = (act - 1) * 3 + st
       local y = LV_Y1 + (st - 1) * LV_DY
       local sel = i == self.pick
-      G.box(x, y, LV_W, LV_DY - 6, sel and 0xffd23f or 0x2a2150)
-      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + LV_W / 2, y + 7, { size = 14, align = "center", color = sel and 0x15102e or 0xffffff })
+      G.box(x, y, LV_W, LV_DY - 8, sel and 0xffd23f or (cur and 0x3a2f70 or 0x2a2150))
+      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + LV_W / 2, y + 12, { size = 16, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
     end
   end
-  G.box(100, 210, 120, 24, 0x2a2150)
-  G.text("VOLVER", 160, 215, { size = 12, align = "center" })
+  G.box(100, 208, 120, 26, 0x2a2150)
+  G.text("VOLVER", 160, 214, { size = 12, align = "center" })
 end
 
 return M

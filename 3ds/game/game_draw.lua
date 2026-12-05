@@ -9,7 +9,8 @@ local VERT = #META.AIM_ANGLES - 1
 local lg = love.graphics
 
 -- profundidad de cada capa en 3D (px por ojo con el deslizador al maximo)
-local D_BG, D_WORKERS, D_FRONT, D_GROUND, D_PLAY, D_UI = 6, 4, 3.5, 0, 0, -2
+-- (figurantes, sillas, mesas y camarero comparten capa: delante del fondo, detras del juego)
+local D_BG, D_WORKERS, D_FRONT, D_GROUND, D_PLAY, D_UI = 6, 2.5, 2.5, 0, 0, -2
 
 return function(Game)
 

@@ -135,29 +135,34 @@ from PIL import ImageDraw, ImageFont
 FONT_TTF = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 CHARS = ''.join(chr(c) for c in range(32, 127)) + 'áéíóúÁÉÍÓÚñÑüÜ¡¿×·…'
 fonts_meta = {}
-for size, stroke in ((12, 1), (24, 2)):
-    ft = ImageFont.truetype(FONT_TTF, size)
-    asc, desc = ft.getmetrics()
-    lh = asc + desc + 2 * stroke
-    AW = 512
-    atlas = Image.new('RGBA', (AW, 512), (0, 0, 0, 0))
-    d = ImageDraw.Draw(atlas)
-    x, y = 1, 1
-    glyphs = {}
-    for ch in CHARS:
-        adv = ft.getlength(ch)
-        bb = d.textbbox((0, 0), ch, font=ft, stroke_width=stroke)
-        gw = max(1, bb[2] - bb[0])
-        if x + gw + 2 > AW:
-            x = 1; y += lh + 2
-        d.text((x - bb[0], y), ch, font=ft, fill=(255, 255, 255, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
-        glyphs[ord(ch)] = (x, y, gw, lh, bb[0], round(adv, 2))
-        x += gw + 2
-    used = y + lh + 2
-    hh = 8
-    while hh < used: hh *= 2
-    atlas.crop((0, 0, AW, hh)).save(os.path.join(DST, 'img', 'font%d.png' % size))
-    fonts_meta[size] = {'h': asc + desc, 'stroke': stroke, 'glyphs': glyphs}
+FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 20, 22, 26, 30]
+for size in FONT_SIZES:
+    for var in ('o', 'p'):            # o: con borde negro, p: sin borde
+        stroke = (1 if size <= 16 else 2) if var == 'o' else 0
+        ft = ImageFont.truetype(FONT_TTF, size)
+        asc, desc = ft.getmetrics()
+        lh = asc + desc + 2 * stroke
+        AW = 256 if size <= 16 else 512
+        atlas = Image.new('RGBA', (AW, 512), (0, 0, 0, 0))
+        d = ImageDraw.Draw(atlas)
+        x, y = 1, 1
+        glyphs = {}
+        for ch in CHARS:
+            adv = ft.getlength(ch)
+            bb = d.textbbox((0, 0), ch, font=ft, stroke_width=stroke)
+            gw = max(1, bb[2] - bb[0])
+            if x + gw + 2 > AW:
+                x = 1; y += lh + 2
+            # el borde sobresale 'stroke' por arriba: se baja para que no se corte
+            d.text((x - bb[0], y + stroke), ch, font=ft, fill=(255, 255, 255, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+            glyphs[ord(ch)] = (x, y, gw, lh, bb[0], round(adv, 2))
+            x += gw + 2
+        used = y + lh + 2
+        hh = 8
+        while hh < used: hh *= 2
+        key = '%d%s' % (size, var)
+        atlas.crop((0, 0, AW, hh)).save(os.path.join(DST, 'img', 'font' + key + '.png'))
+        fonts_meta[key] = {'size': size, 'h': asc + desc, 'stroke': stroke, 'glyphs': glyphs}
 
 # metadatos de sprites (punto de apoyo, boca del canon...) del juego web
 sp = open(os.path.join(SRC, 'js/sprites.js')).read()
@@ -187,9 +192,10 @@ with open(os.path.join(DST, 'meta.lua'), 'w') as f:
         f.write('  %s = %s,\n' % (k, lua(sm[k])))
     f.write('}\n')
     f.write('M.AIM_ANGLES = {%s}\n' % aim)
+    f.write('M.FONT_SIZES = {%s}\n' % ', '.join(str(v) for v in FONT_SIZES))
     f.write('M.fonts = {\n')
-    for size, fm in fonts_meta.items():
-        f.write('  [%d] = { h = %d, stroke = %d, g = {\n' % (size, fm['h'], fm['stroke']))
+    for key, fm in fonts_meta.items():
+        f.write('  ["%s"] = { h = %d, stroke = %d, g = {\n' % (key, fm['h'], fm['stroke']))
         for cp, gl in sorted(fm['glyphs'].items()):
             f.write('    [%d] = {%d, %d, %d, %d, %d, %s},\n' % ((cp,) + gl[:5] + (repr(gl[5]),)))
         f.write('  } },\n')

@@ -82,11 +82,11 @@ local hold = {}
 local maxLevel = 9
 for f = 1, frames do
   for k in pairs(I.keys) do I.keys[k] = nil end
-  for _, b in ipairs({ "left", "right", "zr", "a", "l", "y", "x", "up", "start", "b" }) do
+  for _, b in ipairs({ "left", "right", "r", "b", "l", "zr", "zl", "up", "start", "a" }) do
     hold[b] = (hold[b] or 0) - dt
     if hold[b] <= 0 then
       hold[b] = math.random() * 0.5
-      local p = ({ zr = 0.5, start = 0.01, b = 0.15 })[b] or 0.25
+      local p = ({ r = 0.5, start = 0.01, a = 0.1 })[b] or 0.25
       hold[b .. "on"] = math.random() < p
     end
     if hold[b .. "on"] then I.keys[b] = true end
@@ -161,7 +161,7 @@ local function scen()
   M.sel = idx; step(1, { "a" }); step(2)
   assert(M.sub, "no se abrio controles")
   step(1, { "a" }); step(20); step(1, { "x" }); step(2)
-  assert(I.map.fire[1] == "x" and I.map.fist[1] == "", "reasignacion fallida " .. I.map.fire[1] .. "/" .. I.map.fist[1])
+  assert(I.map.fire[1] == "x", "reasignacion fallida " .. I.map.fire[1] .. "/" .. I.map.fist[1])
   I.load()
   assert(I.map.fire[1] == "x", "no se guardo")
   print("controles OK (guardados)")

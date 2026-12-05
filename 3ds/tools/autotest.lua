@@ -21,9 +21,9 @@ function A.update(app, dt)
   -- botones al azar (se mantienen un rato)
   for k in pairs(I.keys) do I.keys[k] = nil end
   if step >= 1 and step < #plan then
-    for _, b in ipairs({ "left", "right", "zr", "a", "l", "y", "x", "up" }) do
+    for _, b in ipairs({ "left", "right", "r", "b", "l", "zr", "zl", "up" }) do
       hold[b] = (hold[b] or 0) - dt
-      if hold[b] <= 0 then hold[b] = math.random() * 0.6; hold[b .. "on"] = math.random() < (b == "zr" and 0.5 or 0.25) end
+      if hold[b] <= 0 then hold[b] = math.random() * 0.6; hold[b .. "on"] = math.random() < (b == "r" and 0.5 or 0.25) end
       if hold[b .. "on"] then I.keys[b] = true end
     end
     if app.scene.state == "intro" then I.keys.a = true end

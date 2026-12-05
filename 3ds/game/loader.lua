@@ -10,8 +10,9 @@ L.__index = L
 function L.new(app)
   local self = setmetatable({}, L)
   self.app = app
-  local list = { "font12", "font24", "menu_bg", "logo", "hud_face", "hud_face_hurt", "hud_heart", "hud_heart_empty" }
+  local list = { "menu_bg", "logo", "hud_face", "hud_face_hurt", "hud_heart", "hud_heart_empty" }
   for k in pairs(META.img) do list[#list + 1] = k end
+  for k in pairs(META.fonts) do list[#list + 1] = "font" .. k end
   table.sort(list, function(a, b) return a < b end)
   self.list = list
   self.sfx = A.SFX

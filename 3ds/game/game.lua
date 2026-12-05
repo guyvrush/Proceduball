@@ -331,7 +331,7 @@ function Game:setPaused(on)
   self.paused = on
   self.pauseSel = 1
   for _, o in ipairs(self.traps) do
-    if o.snd then if on then o.snd:pause() else o.snd:play() end end
+    if o.snd then o.snd:setVolume(on and 0 or CFG.SFX_VOLUME) end
   end
   A.pauseMusic(on)
 end

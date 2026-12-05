@@ -132,18 +132,24 @@ function G.tri(x1, y1, x2, y2, x3, y3, c)
   lg.polygon("fill", a1, b1, a2, b2, a3, b3)
 end
 
--- Textos con fuentes de mapa de bits propias (img/font12, img/font24, con borde ya pintado).
+-- Textos con fuentes de mapa de bits propias (img/fontNNo con borde, img/fontNNp sin borde).
 -- Tamano en pixeles de la pantalla; se elige el atlas mas cercano y se escala.
 local FONTS = META.fonts
 local fquads = {}
-local function fontFor(size)
-  local b = size <= 15 and 12 or 24
-  local atlas = G.image("font" .. b)
-  if atlas and not fquads["f" .. b] then
-    fquads["f" .. b] = true
+-- atlas del tamano mas cercano (pixel a pixel si el tamano existe); plain = sin borde
+local function fontFor(size, plain)
+  local best = META.FONT_SIZES[1]
+  for _, v in ipairs(META.FONT_SIZES) do
+    if math.abs(v - size) < math.abs(best - size) then best = v end
+  end
+  local key = best .. (plain and "p" or "o")
+  local atlas = G.image("font" .. key)
+  local k = size / best
+  if atlas and k ~= 1 and not fquads["lin" .. key] then
+    fquads["lin" .. key] = true
     if atlas.setFilter then pcall(atlas.setFilter, atlas, "linear", "linear") end
   end
-  return b, FONTS[b], atlas, size / b
+  return key, FONTS[key], atlas, k
 end
 
 -- recorre un texto UTF-8 devolviendo codigos de caracter
@@ -189,7 +195,7 @@ end
 
 function G.text(str, x, y, o)
   o = o or {}
-  local b, fm, atlas, k = fontFor(o.size or 14)
+  local b, fm, atlas, k = fontFor(o.size or 14, o.stroke == 0)
   if not atlas then return 0 end
   local lines = lineCodes(str)
   local align = o.align or "left"
@@ -209,10 +215,10 @@ function G.text(str, x, y, o)
       local cp = cs[i]
       local g = fm.g[cp] or fm.g[63]
       if cp ~= 32 then
-        local key = b * 100000 + cp
+        local key = b .. cp
         local q = fquads[key]
         if not q then q = lg.newQuad(g[1], g[2], g[3], g[4], aw, ah); fquads[key] = q end
-        lg.draw(atlas, q, X + (pen + g[5]) * k, Y, 0, k, k)
+        lg.draw(atlas, q, X + (pen + g[5]) * k, Y - fm.stroke * k, 0, k, k)
       end
       pen = pen + g[6]
     end

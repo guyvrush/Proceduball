@@ -37,16 +37,16 @@ I.ACTIONS = {
   { id = "pause", label = "PAUSA" },
 }
 I.DEFAULT = {
-  fire = { "zr", "b" },
-  jump = { "a", "zl" },
+  fire = { "r", "" },
+  jump = { "b", "" },
   dash = { "l", "" },
-  melee = { "y", "r" },
-  fist = { "x", "" },
+  melee = { "zr", "" },
+  fist = { "zl", "" },
   stance = { "up", "" },
   pause = { "start", "" },
 }
 I.FILE = "controles.txt"
-I.VERSION = 1
+I.VERSION = 2   -- al cambiar los controles por defecto se sube: las asignaciones antiguas se descartan
 
 I.map = {}
 local held, prev = {}, {}
@@ -69,6 +69,8 @@ function I.load()
   I.map = copyDefault()
   local ok, data = pcall(love.filesystem.read, I.FILE)
   if not ok or not data then return end
+  local v = tonumber(string.match(data, "v=(%d+)") or "0")
+  if v < I.VERSION then I.save(); return end
   for line in string.gmatch(data, "[^\n]+") do
     local act, a, b = string.match(line, "^(%w+)=([%w]*),([%w]*)$")
     if act and I.map[act] then

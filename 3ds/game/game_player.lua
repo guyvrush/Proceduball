@@ -266,11 +266,23 @@ function Game:shoot(idx)
     y0 = CFG.FLOOR + 1 - p.h + m[2]
   end
   local ang = aimAngle(idx) * math.pi / 180
-  self.shot = { x0 = x0, y0 = y0, dx = idx == VERT and 0 or math.cos(ang) * p.face, dy = -math.sin(ang), len = 0, t = 0 }
+  local dx, dy = idx == VERT and 0 or math.cos(ang) * p.face, -math.sin(ang)
+  p.flashX, p.flashY = x0, y0
+  -- el cable sale desde el suelo (en la misma direccion) para que no pasen bolas rasas
+  if dy < 0 then
+    local t = (CFG.FLOOR - y0) / dy
+    x0, y0 = x0 + dx * t, CFG.FLOOR
+    -- si eso queda fuera de la pantalla, empieza donde el cable entra por el borde
+    local edge = x0 < 1 and 1 or (x0 > CFG.W - 1 and CFG.W - 1 or nil)
+    if edge and dx ~= 0 then
+      local u = (edge - x0) / dx
+      x0, y0 = edge, y0 + dy * u
+    end
+  end
+  self.shot = { x0 = x0, y0 = y0, dx = dx, dy = dy, len = 0, t = 0 }
   p.shotIdx = idx
   p.poseT = CFG.SHOOT_POSE_TIME
   p.flashT = 0.08
-  p.flashX, p.flashY = x0, y0
   A.sfx("sfx_shot", 0.6)
 end
 
