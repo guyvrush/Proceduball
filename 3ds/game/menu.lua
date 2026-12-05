@@ -1,0 +1,195 @@
+-- Menu principal, opciones y selector de niveles (beta)
+local CFG = require("cfg")
+local G = require("gfx")
+local A = require("snd")
+local Save = require("save")
+
+local M = {}
+M.__index = M
+
+local BTN_Y0, BTN_H, BTN_GAP = 40, 34, 8
+
+function M.new(app, page)
+  local self = setmetatable({}, M)
+  self.app = app
+  self.page = page or "main"
+  self.sel = 1
+  self.time = 0
+  self.starting = nil
+  self.toast, self.toastT = nil, 0
+  self.pick = Save.get("lastPicked", 1)
+  A.music("music_menu")
+  return self
+end
+
+function M:items()
+  if self.page == "main" then return { "EMPEZAR", "OPCIONES", "SALIR" } end
+  if self.page == "options" then
+    if CFG.BETA then return { "SELECTOR DE NIVELES", "CONTROLES", "VOLVER" } end
+    return { "CONTROLES", "VOLVER" }
+  end
+  return {}
+end
+
+function M:go(page) self.page = page; self.sel = 1 end
+
+function M:startGame(level)
+  self.starting = { t = 0.75, level = level }
+  A.stop()
+  A.sfx("sfx_start")
+end
+
+function M:activate(i)
+  local label = self:items()[i]
+  if label ~= "EMPEZAR" then A.sfx("sfx_accept") end
+  if label == "EMPEZAR" then self:startGame(1)
+  elseif label == "OPCIONES" then self:go("options")
+  elseif label == "SALIR" then love.event.quit()
+  elseif label == "SELECTOR DE NIVELES" then self:go("levels")
+  elseif label == "CONTROLES" then self.sub = require("controls").new(self.app, false)
+  elseif label == "VOLVER" then self:go("main") end
+end
+
+-- niveles visibles en el selector: 3 por acto (hasta el ultimo acto de la beta)
+function M:levelCount() return CFG.DEMO_LAST_ACT * CFG.BOSS_EVERY end
+
+function M:update(dt, c)
+  self.time = self.time + dt
+  if self.toastT > 0 then self.toastT = self.toastT - dt end
+  if self.sub then
+    if self.sub:update(dt, c) == "done" then self.sub = nil end
+    return
+  end
+  if self.starting then
+    self.starting.t = self.starting.t - dt
+    if self.starting.t <= 0 then self.app:startGame(self.starting.level) end
+    return
+  end
+  if self.page == "levels" then return self:updateLevels(c) end
+  local n = #self:items()
+  if c.navUp then self.sel = (self.sel - 2) % n + 1; A.sfx("sfx_move", 0.7) end
+  if c.navDown then self.sel = self.sel % n + 1; A.sfx("sfx_move", 0.7) end
+  if c.confirm then self:activate(self.sel) end
+  if c.back and self.page ~= "main" then self:go("main"); A.sfx("sfx_move") end
+  if self.app.tapItem then
+    local i = self.app.tapItem
+    self.app.tapItem = nil
+    if i <= n then self.sel = i; self:activate(i) end
+  end
+end
+
+function M:updateLevels(c)
+  local n = self:levelCount()
+  local p = self.pick
+  if c.navLeft then p = p - 1 end
+  if c.navRight then p = p + 1 end
+  if c.navUp then p = p - 3 end
+  if c.navDown then p = p + 3 end
+  if p ~= self.pick then
+    if p >= 1 and p <= n then self.pick = p; A.sfx("sfx_move", 0.7) end
+  end
+  local go = c.confirm
+  if self.app.tapItem then
+    local i = self.app.tapItem
+    self.app.tapItem = nil
+    if i == -1 then self:go("options"); A.sfx("sfx_move"); return end
+    if i >= 1 and i <= n then
+      if i == self.pick then go = true else self.pick = i; A.sfx("sfx_move", 0.7) end
+    end
+  end
+  if go then
+    Save.set("lastPicked", self.pick)
+    self:startGame(self.pick)
+  elseif c.back then
+    self:go("options"); A.sfx("sfx_move")
+  end
+end
+
+function M:touch(x, y)
+  if self.sub then if self.sub.touch then self.sub:touch(x, y) end return end
+  if self.page == "levels" then
+    if y >= 206 then self.app.tapItem = -1; return end
+    local col = math.floor((x - 16) / 98)
+    local row = math.floor((y - 30) / 56)
+    if col >= 0 and col < 3 and row >= 0 and row < CFG.DEMO_LAST_ACT then self.app.tapItem = row * 3 + col + 1 end
+    return
+  end
+  for i = 1, #self:items() do
+    local by = BTN_Y0 + (i - 1) * (BTN_H + BTN_GAP)
+    if y >= by and y < by + BTN_H and x >= 30 and x < 290 then self.app.tapItem = i end
+  end
+end
+
+function M:badge(x, y)
+  local tag = CFG.BETA and "BETA" or "DEMO"
+  local w = G.textWidth(tag, 14) + 14
+  G.box(x - w, y, w, 20, 0x000000)
+  G.box(x - w + 2, y + 2, w - 4, 16, CFG.BETA and 0xff8c1e or 0x3bc8f0)
+  G.text(tag, x - w / 2, y + 3, { size = 14, align = "center", color = 0x000000, stroke = 0 })
+end
+
+function M:drawTop()
+  if self.sub then self.sub:drawTop(); return end
+  G.layer(5)
+  G.pic("menu_bg", 0, 0, 1)
+  G.layer(-1)
+  local lw, lh = G.pic("logo", 290 - 105, 6, 1)
+  self:badge(290 + 105 - 4, 6 + lh - 14)
+  if self.page == "levels" then
+    local lv = self.pick
+    local act = CFG.actOf(lv)
+    G.box(0, 150, 400, 90, 0x0a0820, 0.75)
+    G.text("SELECTOR DE NIVELES", 200, 156, { size = 14, align = "center", color = 0xffd23f })
+    G.text(CFG.actName(lv) .. (CFG.isBossLevel(lv) and "  ·  JEFE" or ""), 200, 180, { size = 22, align = "center" })
+    G.text("A: jugar · B: volver", 200, 214, { size = 11, align = "center", color = 0xc4ccd8 })
+  else
+    local best = Save.get("record", 0)
+    G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 290, 6 + lh + 10, { size = 13, align = "center", color = 0x3bceac })
+  end
+  G.text((CFG.BETA and "BETA v" or "DEMO v") .. CFG.VERSION .. " · 3DS", 396, 224, { size = 10, align = "right", color = CFG.BETA and 0xffb347 or 0x7fe0ff })
+  if self.starting and math.floor(self.time / 0.08) % 2 == 0 then
+    G.box(0, 0, 400, 240, 0xffe678, 0.25)
+  end
+  G.layer(0)
+end
+
+function M:drawBottom()
+  if self.sub then self.sub:drawBottom(); return end
+  G.box(0, 0, 320, 240, 0x15102e)
+  G.box(0, 0, 320, 3, 0xffd23f)
+  if self.page == "levels" then return self:drawLevels() end
+  local title = self.page == "main" and "PROCEDU BALL" or "OPCIONES"
+  G.text(title, 160, 10, { size = 16, align = "center", color = 0xffd23f })
+  local on = math.floor(self.time / 0.26) % 2 == 0
+  for i, label in ipairs(self:items()) do
+    local by = BTN_Y0 + (i - 1) * (BTN_H + BTN_GAP)
+    local sel = i == self.sel
+    G.box(30, by, 260, BTN_H, sel and 0xffd23f or 0x2a2150)
+    if sel then G.frame(30, by, 260, BTN_H, 0xffffff, on and 1 or 0.3) end
+    G.text(label, 160, by + 9, { size = 15, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
+  end
+  G.text("Cruceta: elegir · A: aceptar · B: volver\nTambién puedes tocar las opciones", 160, 196, { size = 10, align = "center", color = 0xc4ccd8 })
+end
+
+function M:drawLevels()
+  G.text("ELIGE FASE", 160, 8, { size = 14, align = "center", color = 0xffd23f })
+  for act = 1, CFG.DEMO_LAST_ACT do
+    for st = 1, 3 do
+      local i = (act - 1) * 3 + st
+      local x, y = 16 + (st - 1) * 98, 30 + (act - 1) * 56
+      local sel = i == self.pick
+      G.box(x, y, 92, 50, sel and 0xffd23f or 0x2a2150)
+      local info = CFG.ACTS[math.min(act, #CFG.ACTS)]
+      if G.image(info.bg) then
+        love.graphics.setScissor(x + 3, y + 3, 86, 30)
+        G.pic(info.bg, x + 3, y + 3 - 12, 0.22)
+        love.graphics.setScissor()
+      end
+      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + 46, y + 34, { size = 11, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
+    end
+  end
+  G.box(100, 210, 120, 24, 0x2a2150)
+  G.text("VOLVER", 160, 214, { size = 12, align = "center" })
+end
+
+return M

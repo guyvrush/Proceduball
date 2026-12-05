@@ -1,23 +1,33 @@
 #!/bin/bash
-# Empaqueta Procedu Ball para 3DS: romfs (LovePotion + juego) -> .3dsx y .cia
+# Empaqueta Procedu Ball para 3DS: LovePotion + juego en romfs:/game -> .3dsx
+# Genera: beta, demo (oficial) y una de prueba (beta + autotest) para el emulador
 set -euo pipefail
 ROOT=$(pwd)
 OUT=$ROOT/out; WORK=$ROOT/work
 rm -rf "$OUT" "$WORK"; mkdir -p "$OUT" "$WORK"
 TEX3DS=/opt/devkitpro/tools/bin/tex3ds
 X3DSX=/opt/devkitpro/tools/bin/3dsxtool
+SMDH=/opt/devkitpro/tools/bin/smdhtool
+VERSION=$(cat 3ds/VERSION)
 
-# romfs: lo de LovePotion (shaders...) + el juego en romfs:/game
-cp -r lp-build/romfs "$WORK/romfs"
-cp -r 3ds/game "$WORK/romfs/game"
-# las imagenes PNG del juego se convierten a t3x (LovePotion las pide asi en 3DS)
-find "$WORK/romfs/game" -name '*.png' | while read -r f; do
+# juego base con las imagenes ya en t3x (LovePotion las pide asi en 3DS)
+cp -r 3ds/game "$WORK/base"
+find "$WORK/base" -name '*.png' | while read -r f; do
   "$TEX3DS" -f rgba8888 -z auto -o "${f%.png}.t3x" "$f"
   rm "$f"
 done
-du -sh "$WORK/romfs"
 
-# icono (SMDH) con la herramienta de devkitPro
-/opt/devkitpro/tools/bin/smdhtool --create "Procedu Ball" "El Pergola de Melilla" "guyvrush" 3ds/meta/icon.png "$WORK/icon.smdh"
-"$X3DSX" lp-build/lovepotion.elf "$OUT/proceduball.3dsx" --smdh="$WORK/icon.smdh" --romfs="$WORK/romfs"
+build() {   # build <nombre> <canal> <titulo> [autotest]
+  local name=$1 ch=$2 title=$3
+  local R="$WORK/romfs_$name"
+  cp -r lp-build/romfs "$R"
+  cp -r "$WORK/base" "$R/game"
+  printf 'return { channel = "%s", version = "%s" }\n' "$ch" "$VERSION" > "$R/game/channel.lua"
+  if [ "${4:-}" = autotest ]; then cp 3ds/tools/autotest.lua "$R/game/autotest.lua"; fi
+  "$SMDH" --create "$title" "El Pergola de Melilla - v$VERSION" "guyvrush" 3ds/meta/icon-$ch.png "$WORK/$name.smdh"
+  "$X3DSX" lp-build/lovepotion.elf "$OUT/$name.3dsx" --smdh="$WORK/$name.smdh" --romfs="$R"
+}
+build proceduball-beta beta "Procedu Ball BETA"
+build proceduball-demo oficial "ProceduBall demo"
+build autotest beta "Procedu Ball TEST" autotest
 ls -la "$OUT"

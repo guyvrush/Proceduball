@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Convierte los recursos del juego web (960x540) a la pantalla de arriba de la 3DS (400x240).
+
+- Cada sprite se reduce de antemano al tamano al que se ve normalmente en pantalla
+  (escala de pantalla S = 400/960 por la escala con la que lo dibuja el juego), para que
+  en la consola se pinte pixel a pixel. El factor real (ancho y alto) queda en meta.lua.
+- Fondos y suelo: se alargan con filas en espejo para cubrir la franja extra (la pantalla
+  de la 3DS es 5:3; el juego es 16:9).
+- Audio: OGG Vorbis (musica y efectos), mas ligero.
+
+Uso: convert_assets.py <web_src> <dest_game_dir>
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+from PIL import Image
+
+SRC, DST = sys.argv[1], sys.argv[2]
+S = 400 / 960
+OY = 18          # franja extra arriba y abajo (unidades del juego): 540 + 2*18 = 576 = 240 / S
+
+# escala con la que el juego dibuja cada sprite
+SCALE = {}
+for k in ['bg_act1', 'bg_act2', 'bg_act2_front', 'bg_act3', 'bg_act3_hell', 'ground', 'ground_act3', 'ground_act3_hell']:
+    SCALE[k] = 2
+for i in range(4):
+    SCALE['ball%d' % i] = 2
+    SCALE['boss%d' % i] = 2
+    SCALE['flame%d' % i] = 2
+SCALE['boss_rage'] = 2
+for k in ['fireL0', 'fireL1', 'fireL2', 'fireS0', 'fireS1', 'fireS2', 'heart', 'heart_empty']:
+    SCALE[k] = 2
+for f in ['j0', 'j1', 'j2', 'j3', 'j4', 'j5', 'p0', 'p1', 'p2', 'p3', 'p4']:
+    SCALE['boss2_' + f] = 1.7
+for f in ['a0', 'a1', 'a2', 'v0', 'v1', 'v2', 'v3', 'v4', 'v5']:
+    SCALE['boss3_' + f] = 1.7
+for i in range(5):
+    SCALE['fball%d' % i] = 2.42
+for k in ['bomb0', 'bomb1'] + ['bombf%d' % i for i in range(10)] + ['bombs%d' % i for i in range(3)]:
+    SCALE[k] = 2
+
+BOOT = open(os.path.join(SRC, 'js/scenes/BootScene.js')).read()
+names = re.findall(r"'([a-zA-Z0-9_]+)'", BOOT.split('class BootScene')[0])
+SPR = [n for n in names if n not in ('aim', 'tor', 'legs', 'sit', 'lean', 'arms', 'fist', 'f', 'w')]
+for k in range(6):
+    SPR += ['aim%d' % k, 'tor%d' % k]
+SPR += ['legs%d' % i for i in range(8)] + ['torw']
+for v in range(5):
+    for p in ['sit', 'lean', 'arms', 'fist']:
+        SPR.append('wf%d_%s' % (v, p))
+SPR = sorted(set(SPR) - {'menu_bg', 'logo'})
+
+os.makedirs(os.path.join(DST, 'img'), exist_ok=True)
+os.makedirs(os.path.join(DST, 'snd'), exist_ok=True)
+meta = {}
+
+
+def mirror_ext(im, top, bottom):
+    """Alarga la imagen top/bottom filas repitiendo en espejo las del borde."""
+    w, h = im.size
+    out = Image.new('RGBA', (w, h + top + bottom))
+    out.paste(im, (0, top))
+    for i in range(top):
+        out.paste(im.crop((0, min(i, h - 1), w, min(i, h - 1) + 1)), (0, top - 1 - i))
+    for i in range(bottom):
+        out.paste(im.crop((0, max(h - 1 - i, 0), w, max(h - 1 - i, 0) + 1)), (0, top + h + i))
+    return out
+
+
+def save(key, im, scale, oy0=0):
+    """Reduce con buen filtro y apunta el factor real. oy0: filas anadidas arriba (pixeles fuente)."""
+    w, h = im.size
+    f = S * scale
+    nw, nh = max(1, round(w * f)), max(1, round(h * f))
+    # textura maxima de la 3DS: 1024
+    small = im.resize((nw, nh), Image.LANCZOS)
+    small.save(os.path.join(DST, 'img', key + '.png'), optimize=True)
+    meta[key] = {'w': w, 'h': h - 0, 'fx': nw / w, 'fy': nh / h, 'oy0': oy0}
+
+
+for k in SPR:
+    p = os.path.join(SRC, 'assets/sprites', k + '.png')
+    if not os.path.exists(p):
+        print('falta', k)
+        continue
+    im = Image.open(p).convert('RGBA')
+    sc = SCALE.get(k, 1)
+    if k.startswith('bg_'):
+        e = OY // 2       # 9 filas fuente = 18 unidades del juego
+        im = mirror_ext(im, e, 0)
+        save(k, im, sc, e)
+    elif k.startswith('ground'):
+        e = OY // 2
+        im = mirror_ext(im, 0, e + 2)
+        save(k, im, sc)
+    else:
+        save(k, im, sc)
+
+# menu: ilustracion a pantalla completa de la 3DS (cubre 400x240) y logo
+mb = Image.open(os.path.join(SRC, 'assets/sprites/menu_bg.png')).convert('RGBA')
+k = 240 / mb.height
+mw = round(mb.width * k)
+mb = mb.resize((mw, 240), Image.LANCZOS)
+x0 = (mw - 400) // 2
+mb.crop((x0, 0, x0 + 400, 240)).save(os.path.join(DST, 'img', 'menu_bg.png'), optimize=True)
+lg = Image.open(os.path.join(SRC, 'assets/sprites/logo.png')).convert('RGBA')
+lg.thumbnail((210, 100), Image.LANCZOS)
+lg.save(os.path.join(DST, 'img', 'logo.png'), optimize=True)
+# retrato y corazones del marcador (pantalla de abajo, a tamano propio)
+fc = Image.open(os.path.join(SRC, 'assets/sprites/face.png')).convert('RGBA')
+for key in ['face', 'face_hurt']:
+    im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
+    im.resize((round(im.width * 0.62), round(im.height * 0.62)), Image.LANCZOS).save(os.path.join(DST, 'img', 'hud_' + key + '.png'))
+for key in ['heart', 'heart_empty']:
+    im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
+    im.resize((im.width * 2, im.height * 2), Image.NEAREST).save(os.path.join(DST, 'img', 'hud_' + key + '.png'))
+
+# metadatos de sprites (punto de apoyo, boca del canon...) del juego web
+sp = open(os.path.join(SRC, 'js/sprites.js')).read()
+sm = json.loads(re.search(r'const SPRITE_META = (\{.*?\});', sp, re.S).group(1))
+aim = re.search(r'const AIM_ANGLES = \[(.*?)\];', sp).group(1)
+
+
+def lua(v):
+    if isinstance(v, dict):
+        return '{' + ', '.join('%s = %s' % (k, lua(x)) for k, x in v.items()) + '}'
+    if isinstance(v, (list, tuple)):
+        return '{' + ', '.join(lua(x) for x in v) + '}'
+    if isinstance(v, float):
+        return repr(round(v, 6))
+    return str(v)
+
+
+with open(os.path.join(DST, 'meta.lua'), 'w') as f:
+    f.write('-- Generado por tools/convert_assets.py\n')
+    f.write('local M = {}\n')
+    f.write('M.img = {\n')
+    for k in sorted(meta):
+        f.write('  %s = %s,\n' % (k, lua(meta[k])))
+    f.write('}\n')
+    f.write('M.sprite = {\n')
+    for k in sorted(sm):
+        f.write('  %s = %s,\n' % (k, lua(sm[k])))
+    f.write('}\n')
+    f.write('M.AIM_ANGLES = {%s}\n' % aim)
+    f.write('return M\n')
+
+# audio
+aud = os.path.join(SRC, 'assets/audio')
+for fn in sorted(os.listdir(aud)):
+    key, ext = os.path.splitext(fn)
+    music = key.startswith('music')
+    args = ['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(aud, fn)]
+    if music:
+        args += ['-ac', '2', '-ar', '32000', '-c:a', 'libvorbis', '-q:a', '1']
+    else:
+        args += ['-ac', '1', '-ar', '22050', '-c:a', 'libvorbis', '-q:a', '2']
+    if key == 'sfx_radio':
+        args += ['-t', '7.4']
+    subprocess.run(args + [os.path.join(DST, 'snd', key + '.ogg')], check=True)
+print(len(meta), 'sprites')

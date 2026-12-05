@@ -1,0 +1,379 @@
+-- Dibujo de la partida: pantalla de arriba (juego, con 3D) y de abajo (marcador y pausa)
+local CFG = require("cfg")
+local META = require("meta")
+local G = require("gfx")
+local I = require("input")
+local U = require("util")
+local SM = META.sprite
+local VERT = #META.AIM_ANGLES - 1
+local lg = love.graphics
+
+-- profundidad de cada capa en 3D (px por ojo con el deslizador al maximo)
+local D_BG, D_WORKERS, D_FRONT, D_GROUND, D_PLAY, D_UI = 6, 4, 3.5, 0, 0, -2
+
+return function(Game)
+
+function Game:placeSprite(key, x, y, flip, anchorBase, alpha)
+  local meta = SM[key] or {}
+  local w, h = G.size(key)
+  local ox = meta.ox or w / 2
+  local oy = (anchorBase and meta.base) or h
+  G.spr(key, math.floor(x + 0.5), math.floor(y + (meta.yoff or 0) + 0.5), { px = ox, py = oy, flip = flip, alpha = alpha })
+end
+
+function Game:drawPlayer(time)
+  local p = self.player
+  local key
+  local flip = p.face < 0
+  local split = false
+  if self.state == "over" then key = "dead"
+  elseif (self.state == "clear" or self.state == "end") and not self.boss then key = "win"
+  elseif p.knock ~= 0 and p.air then key = "burn"; flip = p.knock > 0
+  elseif p.hurt > CFG.HURT_TIME - 0.4 then key = "hurt"
+  elseif p.fistT > 0 then key = self:fistCfg().frames[self:fistFrame()]; flip = p.fistDir < 0
+  elseif p.slashT > 0 then
+    local t = (CFG.MELEE.TIME - p.slashT) / CFG.MELEE.TIME
+    key = "slash" .. math.min(3, math.floor(t * 4))
+    flip = p.slashDir < 0
+  elseif self:dashFrame() >= 0 then
+    key = self:dashSlashKey() or ("dash" .. self:dashFrame())
+    flip = p.dashDir < 0
+  elseif p.land > 0 then key = "land"
+  elseif p.moving then split = true
+  elseif p.poseT > 0 or p.aimIdx ~= nil then
+    local idx = p.poseT > 0 and p.shotIdx or p.aimIdx
+    key = self:aimKey(idx, p.poseT > CFG.SHOOT_POSE_TIME - 0.09)
+    if idx == VERT then flip = false end
+  elseif p.air then key = "jump"
+  else
+    local ph = (1 - math.cos((time / 1700) * math.pi * 2)) / 2
+    key = ({ "idle0", "breath1", "breath2" })[math.min(2, math.floor(ph * 3)) + 1]
+  end
+  local blink = p.inv > 0 and self.state ~= "over" and math.floor(time / 70) % 2 == 0
+  local alpha = blink and 0.25 or 1
+  local ground = CFG.FLOOR + 1 - p.h
+  if split then
+    local idx = p.poseT > 0 and p.shotIdx or p.aimIdx
+    self:placeSprite(self:legsKey(), p.x, ground, flip, false, alpha)
+    self:placeSprite(self:torsoKey(idx), p.x, self:hipY(), flip, true, alpha)
+  else
+    self:placeSprite(key, p.x, ground, flip, false, alpha)
+  end
+  if p.flashT > 0 and p.shotIdx ~= VERT then
+    G.rect(p.flashX - 2, p.flashY - 2, 4, 4, 0xfff4c8)
+    G.rect(p.flashX - 4, p.flashY - 1, 8, 2, 0xffb030)
+    G.rect(p.flashX - 1, p.flashY - 4, 2, 8, 0xffb030)
+  end
+end
+
+function Game:drawShot()
+  local s = self.shot
+  if not s then return end
+  local C = CFG.CHAIN
+  local px, py = -s.dy, s.dx
+  local pts = {}
+  local d = 0
+  while d <= s.len do
+    local u = s.len - d
+    local env = C.AMP * math.min(u / C.TAIL, 1) * math.min(d / 16, 1)
+    local off = env * math.sin((u / C.WAVELEN) * math.pi * 2 - s.t * C.SPEED)
+    pts[#pts + 1] = s.x0 + s.dx * d + px * off
+    pts[#pts + 1] = s.y0 + s.dy * d + py * off
+    d = d + 6
+  end
+  local tx, ty = self:shotTip()
+  pts[#pts + 1] = tx; pts[#pts + 1] = ty
+  G.line(pts, 0x2a2f38, 1, 2)
+  for i = 1, #pts, 2 do
+    local odd = ((i - 1) / 2) % 2 == 1
+    G.rect(pts[i] - 2, pts[i + 1] - 2, odd and 3 or 4, odd and 3 or 4, odd and 0x8b95a5 or 0xe4e9f0)
+  end
+  G.tri(tx + s.dx * 11, ty + s.dy * 11, tx + px * 7 - s.dx * 2, ty + py * 7 - s.dy * 2, tx - px * 7 - s.dx * 2, ty - py * 7 - s.dy * 2, 0xffffff)
+end
+
+function Game:drawBall(b, time)
+  local M = CFG.MITOSIS
+  local p = (b.age - (M.EVERY - M.WOBBLE)) / M.WOBBLE
+  local key = "ball" .. b.size
+  if p <= 0 or not b.turn then
+    G.spr(key, math.floor(b.x + 0.5), math.floor(b.y + 0.5), { sx = 2, sy = 2 })
+  elseif p < 0.7 then
+    local a = (0.05 + 0.13 * (p / 0.7)) * math.sin(time / 1000 * (18 + 20 * p))
+    G.spr(key, b.x, b.y, { sx = 2 * (1 + a), sy = 2 * (1 - a) })
+  else
+    local q = (p - 0.7) / 0.3
+    local r = CFG.BALL_RADIUS[b.size]
+    for _, d in ipairs({ -1, 1 }) do
+      G.spr(key, b.x + d * r * 0.6 * q, b.y, { sx = 2 * (1 - 0.12 * q), sy = 2 * (1 - 0.12 * q) * (1 - 0.1 * q) })
+    end
+  end
+end
+
+function Game:drawBoss()
+  local b = self.boss
+  if not b then return end
+  local S = b.cfg.SCALE
+  if b.kind == "demon" then
+    G.spr(b.tex, math.floor(b.x + b.sx + 0.5), math.floor(b.y + 0.5), { sx = S, alpha = b.alpha, white = b.white, tint = b.tint })
+  elseif b.kind == "head" then
+    G.spr(b.tex, math.floor(b.x + b.sx + 0.5), math.floor(b.y + 0.5), { sx = S, oy = 124 / 128, alpha = b.alpha, white = b.white })
+  else
+    G.spr(b.tex, math.floor(b.x + 0.5), math.floor(b.y + 0.5), { sx = S, oy = 93 / 96, alpha = b.alpha, white = b.white })
+  end
+end
+
+function Game:drawFlames()
+  local b = self.boss
+  if not b or b.kind ~= "demon" or b.flameLen <= 0 then return end
+  for _, side in ipairs({ -1, 1 }) do
+    local ex, ey = self:bossEar(side)
+    G.spr(b.flameKey or "flame0", math.floor(ex + 0.5), math.floor(ey + 0.5), { ox = 0, oy = 0.5, flip = side < 0, sx = CFG.BOSS.SCALE * b.flameLen, sy = CFG.BOSS.SCALE })
+  end
+end
+
+function Game:drawTraps()
+  local T = CFG.BOSS3.TRAPS
+  for _, o in ipairs(self.traps) do
+    if not o.dead then
+      if o.type == "bomb" then
+        G.spr(o.key, math.floor(o.x + 0.5), math.floor(o.y + 0.5), { oy = 68.5 / 79, sx = o.kx, sy = o.ky })
+      elseif o.type == "radio" then
+        G.spr(o.key, math.floor(o.x + 0.5), math.floor(o.y + 0.5), { oy = 77 / 83, sx = T.RADIO.SCALE })
+        -- ondas: tres arcos azules a ras de suelo
+        for _, w in ipairs(o.wl) do
+          for k = 0, 2 do
+            local r = 10 + k * 9
+            local fx = w.x - w.d * k * 7
+            local pts = {}
+            for n = 0, 6 do
+              local a
+              if w.d > 0 then a = -1.25 + 1.25 * n / 6 else a = math.pi + 1.25 * n / 6 end
+              local cx = w.d > 0 and (fx - r) or (fx + r)
+              pts[#pts + 1] = cx + math.cos(a) * r
+              pts[#pts + 1] = CFG.FLOOR + math.sin(a) * r
+            end
+            G.line(pts, k == 0 and 0xbfe8ff or 0x3aa0ff, 1 - k * 0.25, 2)
+          end
+        end
+      elseif o.type == "beam" then
+        local flip = o.dir < 0
+        G.spr("beam", math.floor(o.x + 0.5), math.floor(o.y + 0.5), { ox = 0, oy = 0.5, sx = T.BEAM.SCALE, r = o.ang * math.pi / 180,
+          flip = flip, flipY = flip, crop = math.max(1, o.crop or 1), alpha = o.alpha })
+      end
+    end
+  end
+  for _, a in ipairs(self.anims) do
+    if a.key then G.spr(a.key, math.floor(a.x + 0.5), math.floor(a.y + 0.5), { oy = a.oy, sx = a.scale, alpha = a.alpha }) end
+  end
+end
+
+-- Pantalla de arriba
+function Game:drawTop()
+  if self.sub then self.sub:drawTop(); return end
+  local time = self.time
+  if self.shakeT > 0 then
+    local k = self.shakeI * math.min(1, self.shakeT / math.max(0.05, self.shakeDur) + 0.3)
+    G.shakeX, G.shakeY = U.rnd(-1, 1) * k * CFG.W, U.rnd(-1, 1) * k * CFG.H
+  else
+    G.shakeX, G.shakeY = 0, 0
+  end
+  -- fondo (al fondo en 3D)
+  G.layer(D_BG)
+  if self.bgKey then
+    G.spr(self.bgKey, 0, 0, { ox = 0, oy = 0, sx = 2 })
+  else
+    G.rect(0, -CFG.OY, CFG.W, CFG.FLOOR + CFG.OY, 0x141a26)
+  end
+  G.layer(D_WORKERS)
+  for _, w in ipairs(self.workers) do
+    if w.type ~= "waiter" and w.tex then
+      if w.px then G.spr(w.tex, w.x, w.y, { px = w.px, oy = 1, flip = w.flip, sx = w.scale })
+      else G.spr(w.tex, w.x, w.y, { oy = 1, flip = w.flip, sx = w.scale }) end
+    end
+  end
+  G.layer(D_FRONT)
+  if self.frontKey then G.spr(self.frontKey, 0, 0, { ox = 0, oy = 0, sx = 2 }) end
+  for _, w in ipairs(self.workers) do
+    if w.type == "waiter" and w.tex then G.spr(w.tex, w.x, w.y, { oy = 1, sx = w.scale }) end
+  end
+  G.layer(D_GROUND)
+  G.spr(self.groundKey, 0, CFG.FLOOR - 4, { ox = 0, oy = 0, sx = 2 })
+
+  -- juego (en el plano de la pantalla)
+  G.layer(D_PLAY)
+  self:drawShot()
+  for _, b in ipairs(self.balls) do self:drawBall(b, time) end
+  for _, it in ipairs(self.items) do
+    if not it.hidden then G.spr("heart", math.floor(it.x + 0.5), math.floor(it.y + 0.5), { sx = 2 }) end
+  end
+  for _, f in ipairs(self.fires) do G.spr(f.key or "fireL0", math.floor(f.x + 0.5), math.floor(f.y + 0.5), { sx = 2 }) end
+  self:drawBoss()
+  for _, e in ipairs(self.enemies) do
+    G.spr(e.tex or "minion0", math.floor(e.x + 0.5), math.floor((e.drawY or CFG.FLOOR + 1) + 0.5), { oy = 1, r = (e.ang or 0) * math.pi / 180, alpha = e.alpha or 1 })
+  end
+  self:drawTraps()
+  for _, f in ipairs(self.fballs) do
+    local tint = (f.flying or f.hold > 0) and 0xfff2a8 or nil
+    G.spr(f.key or "fball0", math.floor(f.x + 0.5), math.floor(f.y + 0.5), { sx = CFG.BOSS3.BALL_SCALE, tint = tint, white = f.flashT > 0 and 1 or 0 })
+  end
+  self:drawPlayer(time)
+  self:drawFlames()
+  -- estela del navajazo
+  local pl = self.player
+  if pl.slashT > 0 then
+    local M = CFG.MELEE
+    local t = (M.TIME - pl.slashT) / M.TIME
+    if t < 0.8 then
+      local cx, cy = pl.x + pl.slashDir * 8, CFG.FLOOR - pl.h - 32
+      local a0, a1 = -1.3 + 2.6 * math.max(0, t - 0.3), -1.3 + 2.6 * math.min(1, t * 1.5)
+      if a1 > a0 then
+        local pts = {}
+        for k = 0, 8 do
+          local a = a0 + (a1 - a0) * (k / 8)
+          pts[#pts + 1] = cx + pl.slashDir * math.cos(a) * M.REACH * 0.85
+          pts[#pts + 1] = cy + math.sin(a) * 34
+        end
+        G.line(pts, 0xffffff, 0.85 * (1 - t), 2)
+      end
+    end
+  end
+  for _, q in ipairs(self.particles) do
+    G.rect(q.x, q.y, q.size, q.size, q.color, math.min(1, (q.life / q.max) * 1.5))
+  end
+  G.shakeX, G.shakeY = 0, 0
+
+  -- textos y avisos (un pelin hacia fuera)
+  G.layer(D_UI)
+  if self.chainShow and self.chainX then
+    G.text("×" .. (self.chain.n + 1), G.sx(self.chainX), G.sy(self.chainY) - 20 * self.chainScale, { size = math.floor(16 * self.chainScale), color = 0xffe14d, alpha = self.chainAlpha })
+  end
+  -- barra fina de vida del boss arriba del todo
+  local b = self.boss
+  if b then
+    local frac = math.max(0, b.hp / b.max)
+    G.box(100, 2, 200, 5, 0x000000)
+    G.box(101, 3, 198, 3, 0x3a0d12)
+    G.box(101, 3, math.floor(198 * frac), 3, (frac <= (b.cfg.RAGE_AT or 0) and math.floor(time / 150) % 2 == 1) and 0xff7a1a or 0xd81e3a)
+  end
+  if self.state == "end" then G.box(0, 0, 400, 240, 0x000000, 0.6) end
+  if self.banner ~= "" or self.subBanner ~= "" then
+    local by = self.bannerY == "high" and 40 or 86
+    if self.banner ~= "" then G.text(self.banner, 200, by, { size = 26, align = "center", stroke = 2 }) end
+    if self.subBanner ~= "" then G.text(self.subBanner, 200, by + 40, { size = 13, align = "center", color = 0xd8dee8 }) end
+  end
+  if self.paused then
+    G.box(0, 0, 400, 240, 0x000000, 0.45)
+    G.text("PAUSA", 200, 96, { size = 30, align = "center", stroke = 2 })
+    G.text("Opciones en la pantalla táctil", 200, 136, { size = 12, align = "center", color = 0xc4ccd8 })
+  end
+  if self.state == "intro" and self.intro then self:drawIntro() end
+  if self.flashT > 0 then
+    local c = self.flashC
+    lg.setColor(c[1], c[2], c[3], 0.8 * self.flashT / self.flashDur)
+    lg.rectangle("fill", 0, 0, 400, 240)
+    lg.setColor(1, 1, 1, 1)
+  end
+  G.layer(0)
+end
+
+function Game:introText(info)
+  return (info.text:gsub("%%(%w+)%%", function(a) return I.label(a, true) end))
+end
+
+function Game:drawIntro()
+  local info = self.intro
+  local W, H = 340, (info.balls or info.icons) and 196 or 130
+  local x0, y0 = 200 - W / 2, 120 - H / 2
+  G.box(0, 0, 400, 240, 0x000000, 0.55)
+  G.box(x0 + 3, y0 + 3, W, H, 0x000000)
+  G.box(x0, y0, W, H, 0xffd23f)
+  G.box(x0 + 3, y0 + 3, W - 6, H - 6, 0x15102e)
+  G.box(x0 + 3, y0 + 3, W - 6, 26, 0x2a2150)
+  G.text(info.title, 200, y0 + 7, { size = 16, align = "center", color = 0xffd23f })
+  G.text(self:introText(info), 200, y0 + 36, { size = 12, align = "center" })
+  if info.balls then
+    local sizes = self:mitosisSizes()
+    for i, size in ipairs({ 3, 2, 1, 0 }) do
+      local x = 200 - 105 + (i - 1) * 70
+      local y = y0 + H - 62
+      local w, h = G.size("ball" .. size)
+      G.spr("ball" .. size, x / G.S, y / G.S - CFG.OY, { sx = 26 / G.S / h })
+      local yes = false
+      for _, s in ipairs(sizes) do if s == size then yes = true end end
+      G.text(yes and "MITOSIS" or "NO", x, y + 16, { size = 10, align = "center", color = yes and 0xff8a8a or 0x9dff9d })
+    end
+  elseif info.icons then
+    local n = #info.icons
+    for i, ic in ipairs(info.icons) do
+      local x = 200 + ((i - 1) - (n - 1) / 2) * 110
+      local y = y0 + H - 34
+      local w, h = G.size(ic.key)
+      local k = math.min((ic.h or 80) * 0.6 / h, 70 / w) / G.S
+      if ic.key:sub(1, 5) == "fball" then k = k / 1 end
+      G.spr(ic.key, x / G.S, y / G.S - CFG.OY, { oy = 1, sx = k })
+      G.text(ic.label, x, y + 4, { size = 10, align = "center", color = 0xffd23f })
+    end
+  end
+  local on = math.floor(self.time / 450) % 2 == 0
+  G.text("Pulsa cualquier botón", 200, y0 + H - 16, { size = 10, align = "center", color = 0x3bceac, alpha = on and 1 or 0.4 })
+end
+
+-- Pantalla de abajo (tactil): marcador, vida del boss, pausa
+function Game:drawBottom()
+  if self.sub then self.sub:drawBottom(); return end
+  local time = self.time
+  G.box(0, 0, 320, 240, 0x15102e)
+  G.box(0, 0, 320, 3, 0xffd23f)
+  local sad = self.player.hurt > 0 or self.state == "down" or self.state == "over"
+  G.box(6, 8, 62, 66, 0x2a2150)
+  G.pic(sad and "hud_face_hurt" or "hud_face", 9, 10, 1)
+  G.text("×" .. math.max(self.continues, 0), 74, 46, { size = 20, color = 0xffffff })
+  for i = 1, CFG.LIVES do
+    G.pic(i <= self.hearts and "hud_heart" or "hud_heart_empty", 320 - 8 - (CFG.LIVES - i + 1) * 30, 12, 1)
+  end
+  G.text(U.pad(self.score, 6), 214, 44, { size = 22, align = "center" })
+  if self.scoreMultT > 0 then
+    G.text("×" .. self.scoreMult .. "  " .. math.ceil(self.scoreMultT) .. "s", 214, 70, { size = 13, align = "center", color = 0xffd23f })
+  end
+
+  local b = self.boss
+  if b then
+    G.text(b.cfg.NAME, 160, 96, { size = 13, align = "center", color = 0xffffff })
+    local w, x, y, hh = 280, 20, 116, 16
+    G.box(x - 3, y - 3, w + 6, hh + 6, 0x000000)
+    G.box(x, y, w, hh, 0x3a0d12)
+    local frac = math.max(0, b.hp / b.max)
+    G.box(x, y, math.floor(w * frac), hh, (frac <= (b.cfg.RAGE_AT or 0) and math.floor(time / 150) % 2 == 1) and 0xff7a1a or 0xd81e3a)
+    G.box(x, y, math.floor(w * frac), 4, 0xffffff, 0.25)
+  else
+    G.text(CFG.actName(self.level), 160, 100, { size = 16, align = "center", color = 0xc4ccd8 })
+  end
+
+  if self.paused then
+    G.box(0, 0, 320, 240, 0x0a0820, 0.85)
+    G.text("PAUSA", 160, 24, { size = 22, align = "center", color = 0xffd23f })
+    for i, label in ipairs(Game.PAUSE_ITEMS) do
+      local by = 70 + (i - 1) * 46
+      local sel = i == self.pauseSel
+      G.box(40, by, 240, 38, sel and 0xffd23f or 0x2a2150)
+      G.text(label, 160, by + 11, { size = 15, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
+    end
+    G.text("A: elegir · B: seguir · SELECT: salir", 160, 214, { size = 10, align = "center", color = 0xc4ccd8 })
+    return
+  end
+
+  -- ayuda de controles y boton de pausa
+  local help = "Disparar " .. I.label("fire", true) .. " · Saltar " .. I.label("jump", true) ..
+    "\nDash " .. I.label("dash", true) .. " · Navaja " .. I.label("melee", true)
+  if self:fistOn() then help = help .. " · Puños " .. I.label("fist", true) end
+  help = help .. "\nApuntar: stick C o " .. I.label("stance", true)
+  G.text(help, 8, 150, { size = 10, color = 0xc4ccd8 })
+  G.box(222, 200, 90, 32, 0x2a2150)
+  G.frame(222, 200, 90, 32, 0xffd23f)
+  G.text("II PAUSA", 267, 209, { size = 13, align = "center" })
+  if self.state == "over" or self.state == "end" then
+    G.text("Toca para continuar", 110, 212, { size = 11, align = "center", color = 0x3bceac })
+  end
+end
+
+end
