@@ -27,6 +27,10 @@ build() {   # build <nombre> <canal> <titulo> [autotest]
   "$SMDH" --create "$title" "El Pergola de Melilla - v$VERSION" "guyvrush" 3ds/meta/icon-$ch.png "$WORK/$name.smdh"
   "$X3DSX" lp-build/lovepotion.elf "$OUT/$name.3dsx" --smdh="$WORK/$name.smdh" --romfs="$R"
 }
+# prueba minima de LovePotion (para comprobar el emulador)
+R="$WORK/romfs_hello"; cp -r lp-build/romfs "$R"; cp -r 3ds/hello "$R/game"
+"$SMDH" --create "PB Hello" "test" "guyvrush" 3ds/meta/icon-beta.png "$WORK/hello.smdh"
+"$X3DSX" lp-build/lovepotion.elf "$OUT/hello.3dsx" --smdh="$WORK/hello.smdh" --romfs="$R"
 build proceduball-beta beta "Procedu Ball BETA"
 build proceduball-demo oficial "ProceduBall demo"
 build autotest beta "Procedu Ball TEST" autotest

@@ -23,6 +23,9 @@ if [ -f "$CF" ]; then
          -e 's/^confirmClose=.*/confirmClose=false/' -e 's/^log_filter=.*/log_filter=*:Debug Render.OpenGL:Info HW.GPU:Info Kernel.SVC:Info/' -e 's/^log_filter\\default=.*/log_filter\\default=false/' "$CF"
   grep -n "use_vsync\|async_presentation" "$CF" > shots/cfg-changes.txt
 fi
+"$BIN" "$(pwd)/out/hello.3dsx" > shots/hello.log 2>&1 & HP=$!
+sleep 15; import -window root shots/hello.png; kill $HP; sleep 2
+cp ~/.local/share/azahar-emu/log/azahar_log.txt shots/hello_azahar.txt 2>/dev/null
 "$BIN" "$(pwd)/out/autotest.3dsx" > shots/emu.log 2>&1 & EP=$!
 sleep 3
 xdotool search --name "" getwindowname %@ 2>/dev/null | sort -u | head -20 > shots/windows.txt
