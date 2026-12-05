@@ -731,13 +731,9 @@ class GameScene extends Phaser.Scene {
     const ang = AIM_ANGLES[idx] * Math.PI / 180;
     const sdx = idx === VERT ? 0 : Math.cos(ang) * p.face, sdy = -Math.sin(ang);
     const mx = x0, my = y0;
-    // el cable sale desde el suelo (en la misma direccion) para que no pasen bolas rasas
-    if (sdy < 0) {
-      const t = (CFG.FLOOR - y0) / sdy;
-      x0 = x0 + sdx * t; y0 = CFG.FLOOR;
-      const edge = x0 < 1 ? 1 : (x0 > CFG.W - 1 ? CFG.W - 1 : null);
-      if (edge !== null && sdx !== 0) { const u = (edge - x0) / sdx; x0 = edge; y0 = y0 + sdy * u; }
-    }
+    // el disparo vertical sale desde el suelo para que no pasen bolas rasas
+    // (los diagonales salen del arma, como siempre)
+    if (sdx === 0) y0 = CFG.FLOOR;
     this.shot = { x0, y0, dx: sdx, dy: sdy, len: 0, t: 0 };
     p.shotIdx = idx;
     p.poseT = CFG.SHOOT_POSE_TIME;
