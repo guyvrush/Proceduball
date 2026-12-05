@@ -1,0 +1,16 @@
+diff --git a/source/modules/love/scripts/boot.lua b/source/modules/love/scripts/boot.lua
+index af74982..13d4f36 100644
+--- a/source/modules/love/scripts/boot.lua
++++ b/source/modules/love/scripts/boot.lua
+@@ -61,6 +61,11 @@ function love.boot()
+     -- Is this one of those fancy "fused" games?
+     local can_has_game = pcall(love.filesystem.setSource, exepath)
+ 
++    -- Procedu Ball: juego empaquetado dentro del romfs (para el .cia)
++    if not can_has_game then
++        can_has_game = pcall(love.filesystem.setSource, "romfs:/game")
++    end
++
+     -- It's a fused game, don't parse --game argument
+     if can_has_game then
+         love.arg.options.game.set = true
