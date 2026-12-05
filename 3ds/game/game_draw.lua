@@ -368,9 +368,11 @@ function Game:drawBottom()
   if self:fistOn() then help = help .. " · Puños " .. I.label("fist", true) end
   help = help .. "\nApuntar: stick C o " .. I.label("stance", true)
   G.text(help, 8, 150, { size = 10, color = 0xc4ccd8 })
-  G.box(222, 200, 90, 32, 0x2a2150)
-  G.frame(222, 200, 90, 32, 0xffd23f)
-  G.text("II PAUSA", 267, 209, { size = 13, align = "center" })
+  if self.state ~= "over" and self.state ~= "end" then
+    G.box(222, 200, 90, 32, 0x2a2150)
+    G.frame(222, 200, 90, 32, 0xffd23f)
+    G.text("II PAUSA", 267, 209, { size = 13, align = "center" })
+  end
   if self.state == "over" or self.state == "end" then
     G.text("Toca para continuar", 110, 212, { size = 11, align = "center", color = 0x3bceac })
   end
