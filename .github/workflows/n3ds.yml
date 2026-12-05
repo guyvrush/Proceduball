@@ -33,6 +33,27 @@ jobs:
           cp build/lovepotion.elf ../lp-build/
           cp -r build/lovepotion_ctr_romfs ../lp-build/romfs || cp -r platform/ctr/romfs ../lp-build/romfs
           ls -la build ../lp-build ../lp-build/romfs
+      - name: Herramientas del .cia (cache)
+        id: ctrtools
+        uses: actions/cache@v4
+        with:
+          path: tools-bin
+          key: ctrtools-makerom-bannertool-v1
+      - name: Compilar makerom y bannertool
+        if: steps.ctrtools.outputs.cache-hit != 'true'
+        run: |
+          apt-get update -qq && apt-get install -y -qq build-essential git >/dev/null
+          mkdir -p tools-bin
+          git clone -q --depth 1 https://github.com/3DSGuy/Project_CTR pctr
+          (cd pctr/makerom && make deps -j2 >/dev/null && make -j2 >/dev/null)
+          find pctr/makerom -type f -name makerom -perm -u+x -exec cp {} tools-bin/ \;
+          git clone -q --depth 1 --recurse-submodules https://github.com/diasurgical/bannertool bt
+          (cd bt && make -j2 >/dev/null)
+          find bt/output -type f -name bannertool -exec cp {} tools-bin/ \;
+          ls -la tools-bin
+      - name: Instalar herramientas
+        run: |
+          cp tools-bin/* /usr/local/bin/ && chmod +x /usr/local/bin/makerom /usr/local/bin/bannertool
       - name: Package
         run: bash 3ds/tools/package.sh
       - name: Simbolos (para cuelgues)

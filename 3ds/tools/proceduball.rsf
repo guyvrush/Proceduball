@@ -1,6 +1,6 @@
 BasicInfo:
-  Title                   : "ProceduBall"
-  ProductCode             : "CTR-H-PBAL"
+  Title                   : $(APP_TITLE)
+  ProductCode             : $(APP_PRODUCT)
   Logo                    : Homebrew # Nintendo / Licensed / Distributed / iQue / iQueForSystem
 
 RomFs:
@@ -8,7 +8,7 @@ RomFs:
 
 TitleInfo:
   Category                : Application
-  UniqueId                : 0xB0C3A
+  UniqueId                : $(APP_UNIQUE)
 
 Option:
   UseOnSD                 : true # true if App is to be installed to SD
