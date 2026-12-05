@@ -17,6 +17,8 @@ import subprocess
 import sys
 
 from PIL import Image
+import numpy as np
+ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art')
 
 SRC, DST = sys.argv[1], sys.argv[2]
 S = 400 / 960
@@ -99,6 +101,25 @@ for k in SPR:
         continue
     im = Image.open(p).convert('RGBA')
     sc = SCALE.get(k, 1)
+    if k == 'bg_act2' and os.path.exists(os.path.join(ART, 'act2_clean.png')):
+        # acto 2 separado en capas (3D): fachada sin terraza + muebles aparte
+        w0, h0 = im.size
+        im = Image.open(os.path.join(ART, 'act2_clean.png')).convert('RGBA').resize((w0, h0), Image.LANCZOS)
+        fk = np.array(Image.open(os.path.join(ART, 'act2_furniture_key.png')).convert('RGB')).astype(int)
+        r, g, b = fk[..., 0], fk[..., 1], fk[..., 2]
+        a = np.where((r > 170) & (b > 170) & (g < 110), 0, 255).astype(np.uint8)
+        furn = Image.fromarray(np.dstack([fk.astype(np.uint8), a]), 'RGBA').resize((w0, h0), Image.LANCZOS)
+        fa = np.array(furn)
+        fa[..., 3] = np.where(fa[..., 3] > 140, 255, 0)
+        # quitar el tinte magenta de los bordes (el magenta es r+b sobre g)
+        c = fa[..., :3].astype(int)
+        m = np.minimum(c[..., 0], c[..., 2]) - c[..., 1]
+        m = np.clip(m, 0, None)
+        c[..., 0] -= m; c[..., 2] -= m
+        fa[..., :3] = np.clip(c, 0, 255).astype(np.uint8)
+        furn = Image.fromarray(fa, 'RGBA')
+        e = OY // 2
+        save('bg_act2_furn', mirror_side(mirror_ext(furn, e, 0), 8), sc, e, 8)
     if k.startswith('bg_'):
         e = OY // 2       # 9 filas fuente = 18 unidades del juego
         im = mirror_side(mirror_ext(im, e, 0), 8)

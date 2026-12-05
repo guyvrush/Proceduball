@@ -167,6 +167,7 @@ function Game:setBackground()
   self.bgKey = self.bgInfo and act.bg or nil
   self.groundKey = (self.bgInfo and act.ground and G.has(act.ground)) and act.ground or CFG.GROUND
   self.frontKey = (self.bgInfo and act.front and G.has(act.front)) and act.front or nil
+  self.furnKey = (self.bgInfo and act.furn and G.has(act.furn)) and act.furn or nil
   self.workers = {}
   for _, w in ipairs((self.bgInfo and act.workers) or {}) do
     local wk = { v = w.v, c = w.c, pre = w.back and "citb" or "cit", type = w.type or "worker", pose = "sit",

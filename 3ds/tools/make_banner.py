@@ -17,20 +17,10 @@ ha[:300, :, 3] = (ha[:300, :, 3] * ramp[None, :]).astype(np.uint8)
 hero = Image.fromarray(ha, 'RGBA')
 logo = Image.open(os.path.join(WEB, 'assets/sprites/logo.png')).convert('RGBA')
 F = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-for ch, tag, col in (('beta', 'BETA', (255, 140, 30)), ('oficial', 'DEMO', (59, 200, 240))):
-    k = 256 / 1672 * 1.15
-    W, H = round(1672 * k), round(941 * k)
-    c = Image.new('RGBA', (256, 128))
-    c.alpha_composite(sky.resize((W, H), Image.LANCZOS), (-(W - 256) // 2 + 6, -14))
-    c.alpha_composite(hero.resize((W, H), Image.LANCZOS), (-(W - 256) // 2 - 14, -6))
-    lg = logo.copy(); lg.thumbnail((128, 64), Image.LANCZOS)
-    c.alpha_composite(lg, (256 - lg.width - 4, 6))
-    d = ImageDraw.Draw(c)
-    f = ImageFont.truetype(F, 12)
-    tw = d.textlength(tag, font=f)
-    x1, y1 = 256 - 8, 6 + lg.height + 2
-    d.rectangle((x1 - tw - 10, y1, x1, y1 + 17), fill=(0, 0, 0))
-    d.rectangle((x1 - tw - 8, y1 + 2, x1 - 2, y1 + 15), fill=col)
-    d.text((x1 - tw - 5, y1 + 2), tag, font=f, fill=(0, 0, 0))
+# banner del HOME: solo el logo sobre fondo transparente
+for ch in ('beta', 'oficial'):
+    c = Image.new('RGBA', (256, 128), (0, 0, 0, 0))
+    lg = logo.copy(); lg.thumbnail((248, 120), Image.LANCZOS)
+    c.alpha_composite(lg, ((256 - lg.width) // 2, (128 - lg.height) // 2))
     c.save(os.path.join(META, 'banner-%s.png' % ch))
 print('ok')

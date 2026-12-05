@@ -58,7 +58,7 @@ local CFG = {
 
   ACTS = {
     { bg = "bg_act1", workerScale = 1, workers = { { x = 481, y = 496, v = 0 }, { x = 544, y = 496, v = 2 }, { x = 607, y = 496, v = 3 } } },
-    { bg = "bg_act2", front = "bg_act2_front", workerScale = 1, workers = {
+    { bg = "bg_act2", furn = "bg_act2_furn", front = "bg_act2_front", workerScale = 1, workers = {
       { x = 30, y = 494, type = "waiter" },
       { x = 52, y = 472, type = "citizen", c = 2 },
       { x = 158, y = 472, type = "citizen", c = 0 },

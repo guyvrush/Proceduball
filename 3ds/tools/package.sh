@@ -35,11 +35,7 @@ build() {   # build <nombre> <canal> <titulo> [autotest] [unique_id producto]
       -major $(echo $VERSION | cut -d. -f1) -minor $(echo $VERSION | cut -d. -f2) -micro $(echo $VERSION | cut -d. -f3)
   fi
 }
-# prueba minima de LovePotion (para comprobar el emulador)
-R="$WORK/romfs_hello"; cp -r lp-build/romfs "$R"; cp -r 3ds/hello "$R/game"
-"$SMDH" --create "PB Hello" "test" "guyvrush" 3ds/meta/icon-beta.png "$WORK/hello.smdh"
-"$X3DSX" lp-build/lovepotion.elf "$OUT/hello.3dsx" --smdh="$WORK/hello.smdh" --romfs="$R"
 build proceduball-beta beta "Procedu Ball BETA" "" 0xB0C3B "PBallBETA" "CTR-H-PBLB"
 build proceduball-demo oficial "ProceduBall demo" "" 0xB0C3A "PBallDemo" "CTR-H-PBLD"
-build autotest beta "Procedu Ball TEST" autotest
+python3 3ds/tools/unistore.py "$VERSION" "${GITHUB_RUN_NUMBER:-1}" "$OUT/proceduball.unistore"
 ls -la "$OUT"

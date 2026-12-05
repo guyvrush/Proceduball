@@ -1,16 +1,41 @@
 diff --git a/source/modules/love/scripts/boot.lua b/source/modules/love/scripts/boot.lua
-index af74982..13d4f36 100644
+index af74982..aa8a9af 100644
 --- a/source/modules/love/scripts/boot.lua
 +++ b/source/modules/love/scripts/boot.lua
-@@ -61,6 +61,11 @@ function love.boot()
-     -- Is this one of those fancy "fused" games?
-     local can_has_game = pcall(love.filesystem.setSource, exepath)
+@@ -59,7 +59,12 @@ function love.boot()
+     invalid_game_path = nil
  
-+    -- Procedu Ball: juego empaquetado dentro del romfs (para el .cia)
+     -- Is this one of those fancy "fused" games?
+-    local can_has_game = pcall(love.filesystem.setSource, exepath)
++    -- Procedu Ball: el juego va dentro del romfs (vale para .3dsx y .cia). Se prueba
++    -- primero: en un .cia la ruta del ejecutable no sirve y montaria una carpeta vacia
++    local can_has_game = pcall(love.filesystem.setSource, "romfs:/game")
 +    if not can_has_game then
-+        can_has_game = pcall(love.filesystem.setSource, "romfs:/game")
++        can_has_game = pcall(love.filesystem.setSource, exepath)
 +    end
-+
+ 
      -- It's a fused game, don't parse --game argument
      if can_has_game then
-         love.arg.options.game.set = true
+@@ -418,6 +423,10 @@ end
+ local print, debug, tostring = print, debug, tostring
+ 
+ local function error_printer(msg, layer)
++    pcall(function()
++        local f = io.open("sdmc:/3ds/proceduball-error.txt", "w")
++        if f then f:write("boot: ", tostring(msg), "\n", debug.traceback()); f:close() end
++    end)
+     print(debug.traceback("Error: " .. tostring(msg), 1 + (layer or 1)):gsub("\n[^\n]+$", ""))
+ end
+ 
+@@ -430,6 +439,11 @@ return function()
+     local inerror = false
+ 
+     local function deferErrhand(...)
++        -- Procedu Ball: guarda el error en la SD para poder verlo despues
++        pcall(function(msg)
++            local f = io.open("sdmc:/3ds/proceduball-error.txt", "w")
++            if f then f:write(tostring(msg), "\n", debug.traceback()); f:close() end
++        end, ...)
+         local errhand = love.errorhandler or love.errhand
+         local handler = (not inerror and errhand) or error_printer
+         inerror = true

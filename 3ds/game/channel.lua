@@ -1,1 +1,1 @@
-return { channel = "beta", version = "1.6.6" }
+return { channel = "beta", version = "1.6.7" }

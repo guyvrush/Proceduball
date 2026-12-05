@@ -182,6 +182,7 @@ function Game:drawTop()
     G.rect(0, -CFG.OY, CFG.W, CFG.FLOOR + CFG.OY, 0x141a26)
   end
   G.layer(D_WORKERS)
+  if self.furnKey then G.spr(self.furnKey, 0, 0, { ox = 0, oy = 0, sx = 2 }) end
   for _, w in ipairs(self.workers) do
     if w.type ~= "waiter" and w.tex then
       if w.px then G.spr(w.tex, w.x, w.y, { px = w.px, oy = 1, flip = w.flip, sx = w.scale })
