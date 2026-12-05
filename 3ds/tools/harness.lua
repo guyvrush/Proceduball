@@ -50,7 +50,7 @@ love = {
     line = function(t, ...) count(); if type(t) ~= "table" then t = { t, ... } end rec("L|" .. table.concat(t, ",") .. string.format("|%g,%g,%g,%g", cur[1], cur[2], cur[3], cur[4] or 1)) end,
     polygon = function(mode, ...) count(); rec("P|" .. table.concat({ ... }, ",") .. string.format("|%g,%g,%g,%g", cur[1], cur[2], cur[3], cur[4] or 1)) end,
     print = function(s, x, y) count(); rec(string.format("T|%s|%g|%g|0|left|%d|%g,%g,%g,%g", (tostring(s):gsub("\n", "\\n")), x, y, curFont.size or 14, cur[1], cur[2], cur[3], cur[4] or 1)) end,
-    printf = function(s, x, y, w, al) count(); rec(string.format("T|%s|%g|%g|%g|%s|%d|%g,%g,%g,%g", (tostring(s):gsub("\n", "\\n")), x, y, w or 0, al or "left", curFont.size or 14, cur[1], cur[2], cur[3], cur[4] or 1)) end,
+    printf = function(s, x, y, w, al, r, sx) sx = sx or 1; count(); rec(string.format("T|%s|%g|%g|%g|%s|%d|%g,%g,%g,%g", (tostring(s):gsub("\n", "\\n")), x, y, (w or 0) * sx, al or "left", math.floor((curFont.size or 14) * sx + 0.5), cur[1], cur[2], cur[3], cur[4] or 1)) end,
     setColor = function(r, g, b, a) assert(type(r) == "number" and type(g) == "number", "setColor"); cur = { r, g, b, a or 1 } end,
     setBlendMode = function(m) blend = m end, setLineWidth = function() end, setScissor = function(x, y, w, h) rec(x and string.format("S|%g|%g|%g|%g", x, y, w, h) or "S|") end,
     setDefaultFilter = function() end, set3D = function() end, getDepth = function() return 1 end,

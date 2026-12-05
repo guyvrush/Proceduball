@@ -133,53 +133,57 @@ function G.tri(x1, y1, x2, y2, x3, y3, c)
 end
 
 -- Textos (fuente del sistema). Tamano en pixeles de la pantalla.
+-- En la 3DS cada newFont copia la fuente del sistema entera en memoria: con varias se agota
+-- y la consola se cuelga. Por eso solo se crean dos (pequena y grande) y se escalan.
 local fonts = {}
+local BASES = { 12, 24 }
+local function baseFor(size) return size <= 15 and BASES[1] or BASES[2] end
 function G.font(size)
-  local f = fonts[size]
+  local b = baseFor(size)
+  local f = fonts[b]
   if not f then
-    local ok, res = pcall(lg.newFont, size)
+    local ok, res = pcall(lg.newFont, b)
     f = ok and res or lg.getFont()
-    fonts[size] = f
+    if f.setFilter then pcall(f.setFilter, f, "linear", "linear") end
+    fonts[b] = f
   end
-  return f
+  return f, size / b
 end
 
 local OUTLINE = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
 -- Texto con borde negro en coordenadas de pantalla. align: "left" | "center" | "right"
 function G.text(str, x, y, o)
   o = o or {}
-  local f = G.font(o.size or 14)
+  local f, k = G.font(o.size or 14)
   lg.setFont(f)
-  local w = f:getWidth(str)
   local lines = 1
   for _ in string.gmatch(str, "\n") do lines = lines + 1 end
   local wrapW = o.width
   local align = o.align or "left"
   local X = x
   if not wrapW then
-    -- ancho de la linea mas larga
-    w = 0
-    for line in string.gmatch(str .. "\n", "(.-)\n") do w = math.max(w, f:getWidth(line)) end
+    local w = 0
+    for line in string.gmatch(str .. "\n", "(.-)\n") do w = math.max(w, f:getWidth(line) * k) end
     wrapW = w
-    if align == "center" then X = x - w / 2 elseif align == "right" then X = x - w end
-  else
-    if align == "center" then X = x - wrapW / 2 elseif align == "right" then X = x - wrapW end
   end
+  if align == "center" then X = x - wrapW / 2 elseif align == "right" then X = x - wrapW end
   X, y = math.floor(X + par() + 0.5), math.floor(y + 0.5)
+  local limit = wrapW / k + 2
   local a = o.alpha or 1
   local st = o.stroke == nil and 1 or o.stroke
   if st > 0 then
     lg.setColor(0, 0, 0, a)
-    for _, d in ipairs(OUTLINE) do lg.printf(str, X + d[1] * st, y + d[2] * st, wrapW, align) end
+    for _, d in ipairs(OUTLINE) do lg.printf(str, X + d[1] * st, y + d[2] * st, limit, align, 0, k, k) end
   end
   lg.setColor(rgb(o.color or 0xffffff, a))
-  lg.printf(str, X, y, wrapW, align)
+  lg.printf(str, X, y, limit, align, 0, k, k)
   lg.setColor(1, 1, 1, 1)
-  return f:getHeight() * lines
+  return f:getHeight() * k * lines
 end
 
 function G.textWidth(str, size)
-  return G.font(size or 14):getWidth(str)
+  local f, k = G.font(size or 14)
+  return f:getWidth(str) * k
 end
 
 -- Rectangulos en pantalla (pixeles reales)
