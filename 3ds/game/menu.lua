@@ -153,7 +153,6 @@ end
 function M:touch(x, y)
   if self.sub then if self.sub.touch then self.sub:touch(x, y) end return end
   if self.page == "levels" then
-    if y >= 206 then self.app.tapItem = -1; return end
     local col = math.floor((x - LV_X0) / LV_DX)
     local row = math.floor((y - LV_Y1) / LV_DY)
     if col >= 0 and col < CFG.DEMO_LAST_ACT and row >= 0 and row < 3 then self.app.tapItem = col * 3 + row + 1 end
@@ -206,19 +205,19 @@ function M:drawLevelsTop()
         if face then
           G.layer(-2)
           local pulse = 1 + 0.03 * math.sin(self.time * 4)
-          G.pic(BOSS_FACE[act], 200 + dx, 104, 130 / face:getHeight() * pulse, { ox = 0.5, oy = 0.5 })
+          G.pic(BOSS_FACE[act], 200 + dx, 120, 130 / face:getHeight() * pulse, { ox = 0.5, oy = 0.5 })
           G.layer(0)
         end
       end
     end
   end
+  -- franja fina arriba con el titulo (no tapa el suelo de las ilustraciones)
   local lv = self.pick
   G.layer(-1)
-  G.box(0, 184, 400, 56, 0x0a0820, 0.8)
+  G.box(0, 0, 400, 30, 0x0a0820, 0.7)
   local t = CFG.actName(lv)
   if CFG.isBossLevel(lv) then t = t .. "  ·  " .. BOSS_NAME[CFG.actOf(lv)] end
-  G.text(t, 200, 190, { size = 20, align = "center", color = CFG.isBossLevel(lv) and 0xff5a5a or 0xffffff })
-  G.text("A: jugar · B: volver", 200, 220, { size = 11, align = "center", color = 0xc4ccd8 })
+  G.text(t, 200, 5, { size = 16, align = "center", color = CFG.isBossLevel(lv) and 0xff5a5a or 0xffffff })
   G.layer(0)
   if self.starting and math.floor(self.time / 0.08) % 2 == 0 then G.box(0, 0, 400, 240, 0xffe678, 0.25) end
 end
@@ -259,8 +258,7 @@ function M:drawLevels()
       G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + LV_W / 2, y + 12, { size = 16, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
     end
   end
-  G.box(100, 208, 120, 26, 0x2a2150)
-  G.text("VOLVER", 160, 214, { size = 12, align = "center" })
+  G.text("A: jugar · B: volver", 160, 214, { size = 12, align = "center", color = 0xc4ccd8 })
 end
 
 return M
