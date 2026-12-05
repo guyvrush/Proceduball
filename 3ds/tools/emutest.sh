@@ -20,8 +20,8 @@ CF=~/.config/azahar-emu/qt-config.ini
 if [ -f "$CF" ]; then
   sed -i -e 's/^use_vsync=.*/use_vsync=false/' -e 's/^use_vsync\\default=.*/use_vsync\\default=false/' \
          -e 's/^async_presentation=.*/async_presentation=false/' -e 's/^async_presentation\\default=.*/async_presentation\\default=false/' \
-         -e 's/^confirmClose=.*/confirmClose=false/' -e 's/^log_filter=.*/log_filter=*:Debug Render.OpenGL:Info HW.GPU:Info Kernel.SVC:Info/' -e 's/^log_filter\\default=.*/log_filter\\default=false/' "$CF"
-  grep -n "use_vsync\|async_presentation" "$CF" > shots/cfg-changes.txt
+         -e 's/^confirmClose=.*/confirmClose=false/' -e 's/^graphics_api=.*/graphics_api=@Variant(\\0\\0\\0\\x81\\0\\0\\0\\0\\0\\0\\0\\x2)/' -e 's/^graphics_api\\default=.*/graphics_api\\default=false/' -e 's/^log_filter=.*/log_filter=*:Debug Render.OpenGL:Info HW.GPU:Info Kernel.SVC:Info/' -e 's/^log_filter\\default=.*/log_filter\\default=false/' "$CF"
+  grep -n "use_vsync\|async_presentation\|graphics_api" "$CF" > shots/cfg-changes.txt
 fi
 "$BIN" "$(pwd)/out/hello.3dsx" > shots/hello.log 2>&1 & HP=$!
 sleep 15; import -window root shots/hello.png; kill $HP; sleep 2
