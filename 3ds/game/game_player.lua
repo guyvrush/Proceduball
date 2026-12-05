@@ -268,17 +268,9 @@ function Game:shoot(idx)
   local ang = aimAngle(idx) * math.pi / 180
   local dx, dy = idx == VERT and 0 or math.cos(ang) * p.face, -math.sin(ang)
   p.flashX, p.flashY = x0, y0
-  -- el cable sale desde el suelo (en la misma direccion) para que no pasen bolas rasas
-  if dy < 0 then
-    local t = (CFG.FLOOR - y0) / dy
-    x0, y0 = x0 + dx * t, CFG.FLOOR
-    -- si eso queda fuera de la pantalla, empieza donde el cable entra por el borde
-    local edge = x0 < 1 and 1 or (x0 > CFG.W - 1 and CFG.W - 1 or nil)
-    if edge and dx ~= 0 then
-      local u = (edge - x0) / dx
-      x0, y0 = edge, y0 + dy * u
-    end
-  end
+  -- el disparo vertical sale desde el suelo para que no pasen bolas rasas
+  -- (los diagonales salen del arma, como siempre)
+  if dx == 0 then y0 = CFG.FLOOR end
   self.shot = { x0 = x0, y0 = y0, dx = dx, dy = dy, len = 0, t = 0 }
   p.shotIdx = idx
   p.poseT = CFG.SHOOT_POSE_TIME
