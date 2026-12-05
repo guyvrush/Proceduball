@@ -12,7 +12,15 @@ local function obj(w, h)
 end
 local draws = 0
 local function count() draws = draws + 1 end
-local font = { getWidth = function(_, s) return #s * 7 end, getHeight = function() return 14 end }
+local function ulen(s) local _, n = string.gsub(s, "[^\128-\191]", ""); return n end
+local function mkfont(size) return { size = size, getWidth = function(_, s) return math.floor(ulen(s) * size * 0.56 + 0.5) end, getHeight = function() return math.floor(size * 1.25) end } end
+local font = mkfont(14)
+local curFont = font
+-- registro de dibujo para las vistas previas (tools/preview.py)
+REC = nil
+local cur = { 1, 1, 1, 1 }
+local blend = "alpha"
+local function rec(line) if REC then REC[#REC + 1] = line end end
 local function src()
   local s = {}
   s.play = function() s.p = true end; s.stop = function() s.p = false end; s.pause = function() s.p = false end
@@ -29,12 +37,22 @@ local function pngsize(p)
 end
 love = {
   graphics = {
-    newImage = function(p) local w, h = pngsize(dir .. "/" .. p); if not w then error("no existe " .. p) end return obj(w, h) end,
-    newQuad = function() return {} end,
-    newFont = function() return font end, getFont = function() return font end, setFont = function() end,
-    draw = count, rectangle = count, line = count, polygon = count, print = count, printf = count,
-    setColor = function(r, g, b, a) assert(type(r) == "number" and type(g) == "number", "setColor") end,
-    setBlendMode = function() end, setLineWidth = function() end, setScissor = function() end,
+    newImage = function(p) local w, h = pngsize(dir .. "/" .. p); if not w then error("no existe " .. p) end local o = obj(w, h); o.path = p; return o end,
+    newQuad = function(x, y, w, h) return { q = { x, y, w, h } } end,
+    newFont = function(sz) return mkfont(tonumber(sz) or 14) end, getFont = function() return curFont end, setFont = function(f) curFont = f end,
+    draw = function(im, a, ...)
+      count()
+      local q, x, y, r, sx, sy, ox, oy
+      if type(a) == "table" and a.q then q = a.q; x, y, r, sx, sy, ox, oy = ... else x, y, r, sx, sy, ox, oy = a, ... end
+      rec(string.format("I|%s|%s|%g|%g|%g|%g|%g|%g|%g|%g,%g,%g,%g|%s", im.path, q and table.concat(q, ",") or "", x or 0, y or 0, r or 0, sx or 1, sy or sx or 1, ox or 0, oy or 0, cur[1], cur[2], cur[3], cur[4] or 1, blend))
+    end,
+    rectangle = function(mode, x, y, w, h) count(); rec(string.format("R|%s|%g|%g|%g|%g|%g,%g,%g,%g", mode, x, y, w, h, cur[1], cur[2], cur[3], cur[4] or 1)) end,
+    line = function(t, ...) count(); if type(t) ~= "table" then t = { t, ... } end rec("L|" .. table.concat(t, ",") .. string.format("|%g,%g,%g,%g", cur[1], cur[2], cur[3], cur[4] or 1)) end,
+    polygon = function(mode, ...) count(); rec("P|" .. table.concat({ ... }, ",") .. string.format("|%g,%g,%g,%g", cur[1], cur[2], cur[3], cur[4] or 1)) end,
+    print = function(s, x, y) count(); rec(string.format("T|%s|%g|%g|0|left|%d|%g,%g,%g,%g", (tostring(s):gsub("\n", "\\n")), x, y, curFont.size or 14, cur[1], cur[2], cur[3], cur[4] or 1)) end,
+    printf = function(s, x, y, w, al) count(); rec(string.format("T|%s|%g|%g|%g|%s|%d|%g,%g,%g,%g", (tostring(s):gsub("\n", "\\n")), x, y, w or 0, al or "left", curFont.size or 14, cur[1], cur[2], cur[3], cur[4] or 1)) end,
+    setColor = function(r, g, b, a) assert(type(r) == "number" and type(g) == "number", "setColor"); cur = { r, g, b, a or 1 } end,
+    setBlendMode = function(m) blend = m end, setLineWidth = function() end, setScissor = function(x, y, w, h) rec(x and string.format("S|%g|%g|%g|%g", x, y, w, h) or "S|") end,
     setDefaultFilter = function() end, set3D = function() end, getDepth = function() return 1 end,
   },
   audio = { newSource = function(p) if not exists(dir .. "/" .. p) then error("no existe " .. p) end return src() end },
@@ -149,5 +167,25 @@ local function scen()
   I.reset()
   for k, v in pairs(cov) do io.write(k, "=", v, " ") end print()
 end
-local ok, err = xpcall(arg[4] == "scen" and scen or run, debug.traceback)
+local function shots()
+  -- arg[5]: guion de vistas previas (archivo lua que devuelve una funcion(app, step, snap))
+  love.load()
+  local outdir = arg[6]
+  local n = 0
+  local function snap(name)
+    for _, scr in ipairs({ "left", "bottom" }) do
+      REC = {}
+      love.draw(scr)
+      local f = io.open(outdir .. "/" .. name .. "_" .. (scr == "left" and "top" or "bottom") .. ".txt", "w")
+      f:write(table.concat(REC, "\n")); f:close()
+      REC = nil
+    end
+    n = n + 1
+  end
+  local script = dofile(arg[5])
+  script(PB_APP, step, snap, I)
+  print("vistas", n)
+end
+local modes = { scen = scen, shots = shots }
+local ok, err = xpcall(modes[arg[4]] or run, debug.traceback)
 if not ok then print("ERROR: " .. err) os.exit(1) end

@@ -63,9 +63,9 @@ function G.spr(key, x, y, o)
   local im = G.image(key)
   if not im then return end
   o = o or {}
-  local m = META.img[key] or { w = im:getWidth(), h = im:getHeight(), fx = 1, fy = 1, oy0 = 0 }
-  local sx, sy = o.sx or 1, o.sy or sx or 1
-  if o.sy then sy = o.sy end
+  local m = META.img[key] or { w = im:getWidth(), h = im:getHeight(), fx = 1, fy = 1, oy0 = 0, ox0 = 0 }
+  local sx = o.sx or 1
+  local sy = o.sy or sx
   local kx, ky = sx * G.S / m.fx, sy * G.S / m.fy
   if o.flip then kx = -kx end
   if o.flipY then ky = -ky end
@@ -77,16 +77,16 @@ function G.spr(key, x, y, o)
   local X, Y = G.sx(x), G.sy(y)
   local q = o.crop and G.quad(key, im, o.crop, m) or nil
   if q then
-    lg.draw(im, q, X, Y, o.r or 0, kx, ky, ox * m.fx, (oy + m.oy0) * m.fy)
+    lg.draw(im, q, X, Y, o.r or 0, kx, ky, (ox + (m.ox0 or 0)) * m.fx, (oy + m.oy0) * m.fy)
   else
-    lg.draw(im, X, Y, o.r or 0, kx, ky, ox * m.fx, (oy + m.oy0) * m.fy)
+    lg.draw(im, X, Y, o.r or 0, kx, ky, (ox + (m.ox0 or 0)) * m.fx, (oy + m.oy0) * m.fy)
   end
   if o.white and o.white > 0 then
     lg.setBlendMode("add")
     lg.setColor(1, 1, 1, o.white * a)
     for _ = 1, 2 do
-      if q then lg.draw(im, q, X, Y, o.r or 0, kx, ky, ox * m.fx, (oy + m.oy0) * m.fy)
-      else lg.draw(im, X, Y, o.r or 0, kx, ky, ox * m.fx, (oy + m.oy0) * m.fy) end
+      if q then lg.draw(im, q, X, Y, o.r or 0, kx, ky, (ox + (m.ox0 or 0)) * m.fx, (oy + m.oy0) * m.fy)
+      else lg.draw(im, X, Y, o.r or 0, kx, ky, (ox + (m.ox0 or 0)) * m.fx, (oy + m.oy0) * m.fy) end
     end
     lg.setBlendMode("alpha")
   end

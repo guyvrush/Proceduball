@@ -70,7 +70,18 @@ def mirror_ext(im, top, bottom):
     return out
 
 
-def save(key, im, scale, oy0=0):
+def mirror_side(im, n):
+    """columnas en espejo a los lados (margen para el 3D: el fondo se desplaza)"""
+    w, h = im.size
+    out = Image.new('RGBA', (w + 2 * n, h))
+    out.paste(im, (n, 0))
+    for i in range(n):
+        out.paste(im.crop((min(i, w - 1), 0, min(i, w - 1) + 1, h)), (n - 1 - i, 0))
+        out.paste(im.crop((max(w - 1 - i, 0), 0, max(w - 1 - i, 0) + 1, h)), (n + w + i, 0))
+    return out
+
+
+def save(key, im, scale, oy0=0, ox0=0):
     """Reduce con buen filtro y apunta el factor real. oy0: filas anadidas arriba (pixeles fuente)."""
     w, h = im.size
     f = S * scale
@@ -78,7 +89,7 @@ def save(key, im, scale, oy0=0):
     # textura maxima de la 3DS: 1024
     small = im.resize((nw, nh), Image.LANCZOS)
     small.save(os.path.join(DST, 'img', key + '.png'), optimize=True)
-    meta[key] = {'w': w, 'h': h - 0, 'fx': nw / w, 'fy': nh / h, 'oy0': oy0}
+    meta[key] = {'w': w, 'h': h, 'fx': nw / w, 'fy': nh / h, 'oy0': oy0, 'ox0': ox0}
 
 
 for k in SPR:
@@ -90,8 +101,8 @@ for k in SPR:
     sc = SCALE.get(k, 1)
     if k.startswith('bg_'):
         e = OY // 2       # 9 filas fuente = 18 unidades del juego
-        im = mirror_ext(im, e, 0)
-        save(k, im, sc, e)
+        im = mirror_side(mirror_ext(im, e, 0), 8)
+        save(k, im, sc, e, 8)
     elif k.startswith('ground'):
         e = OY // 2
         im = mirror_ext(im, 0, e + 2)
@@ -104,8 +115,8 @@ mb = Image.open(os.path.join(SRC, 'assets/sprites/menu_bg.png')).convert('RGBA')
 k = 240 / mb.height
 mw = round(mb.width * k)
 mb = mb.resize((mw, 240), Image.LANCZOS)
-x0 = (mw - 400) // 2
-mb.crop((x0, 0, x0 + 400, 240)).save(os.path.join(DST, 'img', 'menu_bg.png'), optimize=True)
+x0 = (mw - 412) // 2
+mb.crop((x0, 0, x0 + 412, 240)).save(os.path.join(DST, 'img', 'menu_bg.png'), optimize=True)
 lg = Image.open(os.path.join(SRC, 'assets/sprites/logo.png')).convert('RGBA')
 lg.thumbnail((210, 100), Image.LANCZOS)
 lg.save(os.path.join(DST, 'img', 'logo.png'), optimize=True)

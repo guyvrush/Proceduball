@@ -131,7 +131,7 @@ end
 function M:drawTop()
   if self.sub then self.sub:drawTop(); return end
   G.layer(5)
-  G.pic("menu_bg", 0, 0, 1)
+  G.pic("menu_bg", -6, 0, 1)
   G.layer(-1)
   local lw, lh = G.pic("logo", 290 - 105, 6, 1)
   self:badge(290 + 105 - 4, 6 + lh - 14)

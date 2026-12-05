@@ -19,7 +19,7 @@ CF=~/.config/azahar-emu/qt-config.ini
 if [ -f "$CF" ]; then
   sed -i -e 's/^use_vsync=.*/use_vsync=false/' -e 's/^use_vsync\\default=.*/use_vsync\\default=false/' \
          -e 's/^async_presentation=.*/async_presentation=false/' -e 's/^async_presentation\\default=.*/async_presentation\\default=false/' \
-         -e 's/^confirmClose=.*/confirmClose=false/' "$CF"
+         -e 's/^confirmClose=.*/confirmClose=false/' -e 's/^log_filter=.*/log_filter=*:Debug Render.OpenGL:Info HW.GPU:Info Kernel.SVC:Info/' -e 's/^log_filter\\default=.*/log_filter\\default=false/' "$CF"
   grep -n "use_vsync\|async_presentation" "$CF" > shots/cfg-changes.txt
 fi
 "$BIN" "$(pwd)/out/autotest.3dsx" > shots/emu.log 2>&1 & EP=$!
@@ -43,6 +43,6 @@ find ~/.local/share/azahar-emu ~/.config/azahar-emu -newer out/autotest.3dsx -ty
 cp ~/.config/azahar-emu/qt-config.ini shots/ 2>/dev/null
 mkdir -p shots/emu && find ~ -path '*screenshots*' -name '*.png' -exec cp {} shots/emu/ \; 2>/dev/null
 find ~/.local/share/azahar-emu/sdmc -type f 2>/dev/null | head -20 >> shots/newfiles.txt
-cp ~/.local/share/azahar-emu/log/*.txt shots/ 2>/dev/null || true
+for f in ~/.local/share/azahar-emu/log/*.txt; do grep -v 'Config <Info>' "$f" | tail -3000 > shots/$(basename $f); done 2>/dev/null || true
 find ~/.local/share -maxdepth 3 -iname '*log*' 2>/dev/null | head
 tail -40 shots/emu.log
