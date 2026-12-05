@@ -13,11 +13,19 @@ Xvfb :99 -screen 0 1280x960x24 & XP=$!
 export DISPLAY=:99
 sleep 2
 "$BIN" "$(pwd)/out/autotest.3dsx" > shots/emu.log 2>&1 & EP=$!
+sleep 3
+xdotool search --name "" getwindowname %@ 2>/dev/null | sort -u | head -20 > shots/windows.txt
 for t in $(seq 5 5 80); do
   sleep 5
   import -window root "shots/t$(printf %02d $t).png" || true
+  # captura interna del emulador (Ctrl+P): sale del renderizador aunque la ventana no se vea
+  W=$(xdotool search --name "Azahar" | tail -1)
+  [ -n "$W" ] && xdotool windowactivate --sync "$W" 2>/dev/null; xdotool key --clearmodifiers ctrl+p 2>/dev/null || true
 done
-kill $EP $XP 2>/dev/null
+kill $EP 2>/dev/null; sleep 2; kill $XP 2>/dev/null
+find ~/.local/share/azahar-emu ~/.config/azahar-emu -newer out/autotest.3dsx -type f 2>/dev/null | grep -v "/nand/\|/sdmc/" | head -40 > shots/newfiles.txt
+mkdir -p shots/emu && find ~ -path '*screenshots*' -name '*.png' -exec cp {} shots/emu/ \; 2>/dev/null
+find ~/.local/share/azahar-emu/sdmc -type f 2>/dev/null | head -20 >> shots/newfiles.txt
 cp ~/.local/share/azahar-emu/log/*.txt shots/ 2>/dev/null || true
 find ~/.local/share -maxdepth 3 -iname '*log*' 2>/dev/null | head
 tail -40 shots/emu.log
