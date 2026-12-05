@@ -217,18 +217,18 @@ AccessControlInfo:
    #- cecd:u
    #- cfg:nor
    - cfg:u
-   #- csnd:SND
+   - csnd:SND
    - dsp::DSP
-   #- frd:u
+   - frd:u
    - fs:USER
    - gsp::Gpu
    - gsp::Lcd
    - hid:USER
    - http:C
-   #- ir:rst
-   #- ir:u
+   - ir:rst
+   - ir:u
    #- ir:USER
-   #- mic:u
+   - mic:u
    #- ndm:u
    #- news:s
    - nwm::EXT
@@ -238,7 +238,8 @@ AccessControlInfo:
    - pxi:dev
    - soc:U
    - ssl:C
-   #- y2r:u
+   - mcu::HWC
+   - y2r:u
 
 
 SystemControlInfo:
