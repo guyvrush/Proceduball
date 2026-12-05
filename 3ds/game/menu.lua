@@ -7,6 +7,41 @@ local Save = require("save")
 local M = {}
 M.__index = M
 
+-- Fondo del menu por capas: cielo al fondo, bolas pequenas, medianas, el prota a media
+-- profundidad, las bolas grandes delante y el logo por encima de todo.
+-- { imagen, x, y (centro en la pantalla de arriba), profundidad 3D, vaiven }
+local MENU_BALLS = {
+  { "menu_ball_s1", 130, 20, 5 }, { "menu_ball_s2", 182, 126, 5 }, { "menu_ball_s3", 318, 92, 5 },
+  { "menu_ball_s4", 12, 58, 5 }, { "menu_ball_s5", 110, 116, 5 }, { "menu_ball_s6", 352, 190, 5 },
+  { "menu_ball_m1", 16, 96, 3.5 }, { "menu_ball_m2", 236, 152, 3.5 }, { "menu_ball_m3", 376, 146, 3.5 },
+  { "menu_ball_m4", 262, 216, 3.5 },
+  { "menu_ball_l1", 20, 222, -1 }, { "menu_ball_l2", 152, 246, -1 }, { "menu_ball_l3", 390, 226, -1 },
+}
+M.PRELOAD = { "menu_sky", "menu_hero" }
+for _, b in ipairs(MENU_BALLS) do M.PRELOAD[#M.PRELOAD + 1] = b[1] end
+
+function M.drawMenuBg(t)
+  G.layer(7)
+  if G.image("menu_sky") then G.pic("menu_sky", -6, 0, 1) else G.pic("menu_bg", -6, 0, 1) end
+  local function balls(minD, maxD)
+    for i, b in ipairs(MENU_BALLS) do
+      if b[4] >= minD and b[4] <= maxD then
+        G.layer(b[4])
+        local amp = b[4] < 0 and 4 or (b[4] < 4 and 3 or 2)
+        local sp = 0.9 + (i % 4) * 0.17
+        local x = b[2] + math.sin(t * sp * 0.7 + i * 1.7) * amp * 0.5
+        local y = b[3] + math.sin(t * sp + i * 2.3) * amp
+        G.pic(b[1], x, y, 1, { ox = 0.5, oy = 0.5 })
+      end
+    end
+  end
+  balls(4, 6)          -- pequenas
+  balls(3, 3.9)        -- medianas
+  G.layer(2)
+  if G.image("menu_hero") then G.pic("menu_hero", -6 + 11, 0, 1) end
+  balls(-2, 0)         -- grandes, por delante del prota
+end
+
 local BTN_Y0, BTN_H, BTN_GAP = 40, 34, 8
 local LV_X0, LV_DX, LV_W, LV_Y1, LV_DY = 10, 102, 96, 50, 50
 local BOSS_FACE = { "boss0", "boss2_j0", "boss3_a0" }
@@ -141,9 +176,8 @@ end
 function M:drawTop()
   if self.sub then self.sub:drawTop(); return end
   if self.page == "levels" then return self:drawLevelsTop() end
-  G.layer(5)
-  G.pic("menu_bg", -6, 0, 1)
-  G.layer(-1)
+  M.drawMenuBg(self.time)
+  G.layer(-2.5)
   local lw, lh = G.pic("logo", 290 - 105, 6, 1)
   self:badge(290 + 105 - 4, 6 + lh - 14)
   if self.starting and math.floor(self.time / 0.08) % 2 == 0 then

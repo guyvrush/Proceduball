@@ -13,6 +13,7 @@ function L.new(app)
   local list = { "menu_bg", "logo", "hud_face", "hud_face_hurt", "hud_heart", "hud_heart_empty" }
   for k in pairs(META.img) do list[#list + 1] = k end
   for k in pairs(META.fonts) do list[#list + 1] = "font" .. k end
+  for _, k in ipairs(require("menu").PRELOAD) do list[#list + 1] = k end
   table.sort(list, function(a, b) return a < b end)
   self.list = list
   self.sfx = A.SFX

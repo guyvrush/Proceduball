@@ -120,6 +120,8 @@ mb.crop((x0, 0, x0 + 412, 240)).save(os.path.join(DST, 'img', 'menu_bg.png'), op
 lg = Image.open(os.path.join(SRC, 'assets/sprites/logo.png')).convert('RGBA')
 lg.thumbnail((210, 100), Image.LANCZOS)
 lg.save(os.path.join(DST, 'img', 'logo.png'), optimize=True)
+# fondo del menu por capas (3D)
+subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'menu_layers.py'), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art'), os.path.join(DST, 'img')], check=True)
 # retrato y corazones del marcador (pantalla de abajo, a tamano propio)
 fc = Image.open(os.path.join(SRC, 'assets/sprites/face.png')).convert('RGBA')
 for key in ['face', 'face_hurt']:
