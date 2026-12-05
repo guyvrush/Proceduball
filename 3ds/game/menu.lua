@@ -8,6 +8,7 @@ local M = {}
 M.__index = M
 
 local BTN_Y0, BTN_H, BTN_GAP = 40, 34, 8
+local LV_X0, LV_DX, LV_W, LV_Y1, LV_DY = 10, 102, 96, 88, 38
 
 function M.new(app, page)
   local self = setmetatable({}, M)
@@ -81,10 +82,12 @@ end
 function M:updateLevels(c)
   local n = self:levelCount()
   local p = self.pick
-  if c.navLeft then p = p - 1 end
-  if c.navRight then p = p + 1 end
-  if c.navUp then p = p - 3 end
-  if c.navDown then p = p + 3 end
+  -- izquierda / derecha: acto (misma fase); arriba / abajo: fase dentro del acto
+  local st = (p - 1) % 3
+  if c.navLeft then p = p - 3 end
+  if c.navRight then p = p + 3 end
+  if c.navUp and st > 0 then p = p - 1 end
+  if c.navDown and st < 2 then p = p + 1 end
   if p ~= self.pick then
     if p >= 1 and p <= n then self.pick = p; A.sfx("sfx_move", 0.7) end
   end
@@ -109,9 +112,9 @@ function M:touch(x, y)
   if self.sub then if self.sub.touch then self.sub:touch(x, y) end return end
   if self.page == "levels" then
     if y >= 206 then self.app.tapItem = -1; return end
-    local col = math.floor((x - 16) / 98)
-    local row = math.floor((y - 30) / 56)
-    if col >= 0 and col < 3 and row >= 0 and row < CFG.DEMO_LAST_ACT then self.app.tapItem = row * 3 + col + 1 end
+    local col = math.floor((x - LV_X0) / LV_DX)
+    local row = math.floor((y - LV_Y1) / LV_DY)
+    if col >= 0 and col < CFG.DEMO_LAST_ACT and row >= 0 and row < 3 then self.app.tapItem = col * 3 + row + 1 end
     return
   end
   for i = 1, #self:items() do
@@ -171,25 +174,31 @@ function M:drawBottom()
   G.text("Cruceta: elegir · A: aceptar · B: volver\nTambién puedes tocar las opciones", 160, 196, { size = 10, align = "center", color = 0xc4ccd8 })
 end
 
+-- Selector: una miniatura por acto (solo de guia) y debajo sus fases en columna
 function M:drawLevels()
-  G.text("ELIGE FASE", 160, 8, { size = 14, align = "center", color = 0xffd23f })
+  G.text("ELIGE FASE", 160, 6, { size = 14, align = "center", color = 0xffd23f })
   for act = 1, CFG.DEMO_LAST_ACT do
+    local x = LV_X0 + (act - 1) * LV_DX
+    local cur = CFG.actOf(self.pick) == act
+    local info = CFG.ACTS[math.min(act, #CFG.ACTS)]
+    G.box(x, 24, LV_W, 54, cur and 0xffd23f or 0x2a2150)
+    if G.image(info.bg) then
+      love.graphics.setScissor(x + 2, 26, LV_W - 4, 50)
+      G.pic(info.bg, x + 2 - 4, 26 - 6, 0.24)
+      love.graphics.setScissor()
+    end
+    if not cur then G.box(x + 2, 26, LV_W - 4, 50, 0x000000, 0.35) end
+    G.text("ACTO " .. act, x + LV_W / 2, 60, { size = 11, align = "center" })
     for st = 1, 3 do
       local i = (act - 1) * 3 + st
-      local x, y = 16 + (st - 1) * 98, 30 + (act - 1) * 56
+      local y = LV_Y1 + (st - 1) * LV_DY
       local sel = i == self.pick
-      G.box(x, y, 92, 50, sel and 0xffd23f or 0x2a2150)
-      local info = CFG.ACTS[math.min(act, #CFG.ACTS)]
-      if G.image(info.bg) then
-        love.graphics.setScissor(x + 3, y + 3, 86, 30)
-        G.pic(info.bg, x + 3, y + 3 - 12, 0.22)
-        love.graphics.setScissor()
-      end
-      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + 46, y + 34, { size = 11, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
+      G.box(x, y, LV_W, LV_DY - 6, sel and 0xffd23f or 0x2a2150)
+      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + LV_W / 2, y + 7, { size = 14, align = "center", color = sel and 0x15102e or 0xffffff })
     end
   end
   G.box(100, 210, 120, 24, 0x2a2150)
-  G.text("VOLVER", 160, 214, { size = 12, align = "center" })
+  G.text("VOLVER", 160, 215, { size = 12, align = "center" })
 end
 
 return M

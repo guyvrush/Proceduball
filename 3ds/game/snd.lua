@@ -37,20 +37,30 @@ function A.pauseMusic(on)
   if on then A.current:pause() else A.current:play() end
 end
 
--- efectos: varias copias por efecto para que se puedan solapar
-function A.sfx(key, vol)
-  local list = srcs[key]
-  if list == nil then
+-- efectos: varias copias por efecto para que se puedan solapar. Se crean todas al
+-- arrancar (A.preload): Source:clone() cuelga LovePotion en 3DS y crear sonidos en mitad
+-- de la partida da tirones.
+local COPIES = 3
+function A.load(key)
+  if srcs[key] ~= nil then return end
+  local list = {}
+  for _ = 1, COPIES do
     local s = source(key, "static")
-    list = s and { s } or false
-    srcs[key] = list
+    if not s then break end
+    list[#list + 1] = s
   end
+  srcs[key] = #list > 0 and list or false
+end
+
+A.SFX = { "sfx_accept", "sfx_move", "sfx_start", "sfx_shot", "sfx_pop", "sfx_hurt", "sfx_heart", "sfx_fire", "sfx_slash", "sfx_dash" }
+
+function A.sfx(key, vol)
+  if srcs[key] == nil then A.load(key) end
+  local list = srcs[key]
   if not list then return end
   local s
   for _, c in ipairs(list) do if not c:isPlaying() then s = c; break end end
-  if not s then
-    if #list < 4 then s = list[1]:clone(); list[#list + 1] = s else s = list[1]; s:stop() end
-  end
+  if not s then s = list[1]; s:stop() end
   s:setVolume(CFG.SFX_VOLUME * (vol or 1))
   s:play()
 end

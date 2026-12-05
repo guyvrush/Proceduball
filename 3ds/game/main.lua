@@ -26,7 +26,7 @@ function love.load()
   I.load()
   local ok, a = pcall(require, "autotest")
   if ok and type(a) == "table" then auto = a; auto.init(app) end
-  app:goMenu()
+  app.scene = require("loader").new(app)
 end
 
 function love.update(dt)

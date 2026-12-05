@@ -132,58 +132,93 @@ function G.tri(x1, y1, x2, y2, x3, y3, c)
   lg.polygon("fill", a1, b1, a2, b2, a3, b3)
 end
 
--- Textos (fuente del sistema). Tamano en pixeles de la pantalla.
--- En la 3DS cada newFont copia la fuente del sistema entera en memoria: con varias se agota
--- y la consola se cuelga. Por eso solo se crean dos (pequena y grande) y se escalan.
-local fonts = {}
-local BASES = { 12, 24 }
-local function baseFor(size) return size <= 15 and BASES[1] or BASES[2] end
-function G.font(size)
-  local b = baseFor(size)
-  local f = fonts[b]
-  if not f then
-    local ok, res = pcall(lg.newFont, b)
-    f = ok and res or lg.getFont()
-    if f.setFilter then pcall(f.setFilter, f, "linear", "linear") end
-    fonts[b] = f
+-- Textos con fuentes de mapa de bits propias (img/font12, img/font24, con borde ya pintado).
+-- Tamano en pixeles de la pantalla; se elige el atlas mas cercano y se escala.
+local FONTS = META.fonts
+local fquads = {}
+local function fontFor(size)
+  local b = size <= 15 and 12 or 24
+  local atlas = G.image("font" .. b)
+  if atlas and not fquads["f" .. b] then
+    fquads["f" .. b] = true
+    if atlas.setFilter then pcall(atlas.setFilter, atlas, "linear", "linear") end
   end
-  return f, size / b
+  return b, FONTS[b], atlas, size / b
 end
 
-local OUTLINE = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }
--- Texto con borde negro en coordenadas de pantalla. align: "left" | "center" | "right"
-function G.text(str, x, y, o)
-  o = o or {}
-  local f, k = G.font(o.size or 14)
-  lg.setFont(f)
-  local lines = 1
-  for _ in string.gmatch(str, "\n") do lines = lines + 1 end
-  local wrapW = o.width
-  local align = o.align or "left"
-  local X = x
-  if not wrapW then
-    local w = 0
-    for line in string.gmatch(str .. "\n", "(.-)\n") do w = math.max(w, f:getWidth(line) * k) end
-    wrapW = w
+-- recorre un texto UTF-8 devolviendo codigos de caracter
+local function codes(str)
+  local out = {}
+  for ch in string.gmatch(str, "[%z\1-\127\194-\244][\128-\191]*") do
+    local c1 = ch:byte(1)
+    local cp = c1
+    if c1 >= 240 then cp = ((c1 % 8) * 262144) + ((ch:byte(2) % 64) * 4096) + ((ch:byte(3) % 64) * 64) + (ch:byte(4) % 64)
+    elseif c1 >= 224 then cp = ((c1 % 16) * 4096) + ((ch:byte(2) % 64) * 64) + (ch:byte(3) % 64)
+    elseif c1 >= 192 then cp = ((c1 % 32) * 64) + (ch:byte(2) % 64) end
+    out[#out + 1] = cp
   end
-  if align == "center" then X = x - wrapW / 2 elseif align == "right" then X = x - wrapW end
-  X, y = math.floor(X + par() + 0.5), math.floor(y + 0.5)
-  local limit = wrapW / k + 2
-  local a = o.alpha or 1
-  local st = o.stroke == nil and 1 or o.stroke
-  if st > 0 then
-    lg.setColor(0, 0, 0, a)
-    for _, d in ipairs(OUTLINE) do lg.printf(str, X + d[1] * st, y + d[2] * st, limit, align, 0, k, k) end
+  return out
+end
+local codeCache = setmetatable({}, { __mode = "k" })
+local lineCache = {}
+local function lineCodes(str)
+  local r = lineCache[str]
+  if not r then
+    r = {}
+    for line in string.gmatch(str .. "\n", "(.-)\n") do r[#r + 1] = codes(line) end
+    lineCache[str] = r
   end
-  lg.setColor(rgb(o.color or 0xffffff, a))
-  lg.printf(str, X, y, limit, align, 0, k, k)
-  lg.setColor(1, 1, 1, 1)
-  return f:getHeight() * k * lines
+  return r
+end
+
+local function lineWidth(fm, cs)
+  local w = 0
+  for i = 1, #cs do
+    local g = fm.g[cs[i]] or fm.g[63]
+    w = w + g[6]
+  end
+  return w
 end
 
 function G.textWidth(str, size)
-  local f, k = G.font(size or 14)
-  return f:getWidth(str) * k
+  local _, fm, _, k = fontFor(size or 14)
+  local w = 0
+  for _, cs in ipairs(lineCodes(str)) do w = math.max(w, lineWidth(fm, cs)) end
+  return w * k
+end
+
+function G.text(str, x, y, o)
+  o = o or {}
+  local b, fm, atlas, k = fontFor(o.size or 14)
+  if not atlas then return 0 end
+  local lines = lineCodes(str)
+  local align = o.align or "left"
+  local a = o.alpha or 1
+  lg.setColor(rgb(o.color or 0xffffff, a))
+  local lh = fm.h * k
+  local aw, ah = atlas:getWidth(), atlas:getHeight()
+  local px = par()
+  for li, cs in ipairs(lines) do
+    local w = lineWidth(fm, cs) * k
+    local X = x
+    if align == "center" then X = x - w / 2 elseif align == "right" then X = x - w end
+    X = math.floor(X + px + 0.5)
+    local Y = math.floor(y + (li - 1) * lh + 0.5)
+    local pen = 0
+    for i = 1, #cs do
+      local cp = cs[i]
+      local g = fm.g[cp] or fm.g[63]
+      if cp ~= 32 then
+        local key = b * 100000 + cp
+        local q = fquads[key]
+        if not q then q = lg.newQuad(g[1], g[2], g[3], g[4], aw, ah); fquads[key] = q end
+        lg.draw(atlas, q, X + (pen + g[5]) * k, Y, 0, k, k)
+      end
+      pen = pen + g[6]
+    end
+  end
+  lg.setColor(1, 1, 1, 1)
+  return lh * #lines
 end
 
 -- Rectangulos en pantalla (pixeles reales)

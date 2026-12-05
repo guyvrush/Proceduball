@@ -60,7 +60,7 @@ love = {
     read = function(n) local f = io.open(savedir .. "/" .. n, "r"); if not f then return nil end local d = f:read("*a"); f:close(); return d end,
     write = function(n, d) local f = io.open(savedir .. "/" .. n, "w"); f:write(d); f:close(); return true end,
   },
-  timer = { getFPS = function() return 60 end },
+  timer = { getFPS = function() return 60 end, getTime = function() return os.clock() end },
   event = { quit = function() end },
   joystick = { getJoysticks = function() return {} end },
 }
@@ -73,7 +73,8 @@ for _, m in ipairs({ "popBall", "killEnemy", "hitBoss", "startFinale", "endDemo"
   local orig = Game[m]
   Game[m] = function(...) cov[m] = (cov[m] or 0) + 1; return orig(...) end
 end
-love.load()
+love.load(); while not PB_APP.scene.items do love.update(1 / 60) end
+while not PB_APP.scene.items do love.update(1 / 60) end
 local dt = 1 / 60
 local frames = math.floor(secs / dt)
 local levelEvery = 20 * 60
@@ -115,7 +116,7 @@ local function step(n, keys)
   end
 end
 local function scen()
-  love.load()
+  love.load(); while not PB_APP.scene.items do love.update(1 / 60) end
   local app = PB_APP
   -- 1) fase 1-1: reventar todo -> nivel superado -> pasa a 1-2
   app:startGame(1); step(40); step(1, { "a" }); step(5)
@@ -169,7 +170,7 @@ local function scen()
 end
 local function shots()
   -- arg[5]: guion de vistas previas (archivo lua que devuelve una funcion(app, step, snap))
-  love.load()
+  love.load(); while not PB_APP.scene.items do love.update(1 / 60) end
   local outdir = arg[6]
   local n = 0
   local function snap(name)

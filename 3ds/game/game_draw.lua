@@ -66,29 +66,25 @@ function Game:drawPlayer(time)
   end
 end
 
+-- Arpon: cable recto hecho de secciones (el serpenteo no se entiende a 400x240)
 function Game:drawShot()
   local s = self.shot
   if not s then return end
-  local C = CFG.CHAIN
-  local px, py = -s.dy, s.dx
-  local pts = {}
-  local d = 0
-  while d <= s.len do
-    local u = s.len - d
-    local env = C.AMP * math.min(u / C.TAIL, 1) * math.min(d / 16, 1)
-    local off = env * math.sin((u / C.WAVELEN) * math.pi * 2 - s.t * C.SPEED)
-    pts[#pts + 1] = s.x0 + s.dx * d + px * off
-    pts[#pts + 1] = s.y0 + s.dy * d + py * off
-    d = d + 6
-  end
   local tx, ty = self:shotTip()
-  pts[#pts + 1] = tx; pts[#pts + 1] = ty
-  G.line(pts, 0x2a2f38, 1, 2)
-  for i = 1, #pts, 2 do
-    local odd = ((i - 1) / 2) % 2 == 1
-    G.rect(pts[i] - 2, pts[i + 1] - 2, odd and 3 or 4, odd and 3 or 4, odd and 0x8b95a5 or 0xe4e9f0)
+  local px, py = -s.dy, s.dx
+  G.line({ s.x0, s.y0, tx, ty }, 0x1c2028, 1, 4)
+  G.line({ s.x0, s.y0, tx, ty }, 0xc8d0dc, 1, 2)
+  -- juntas cada 22 unidades (avanzan con el cable)
+  local SEG = 22
+  local d = s.len % SEG
+  while d < s.len - 8 do
+    local u = s.len - d
+    local x, y = s.x0 + s.dx * u, s.y0 + s.dy * u
+    G.line({ x - px * 5, y - py * 5, x + px * 5, y + py * 5 }, 0x1c2028, 1, 2)
+    d = d + SEG
   end
-  G.tri(tx + s.dx * 11, ty + s.dy * 11, tx + px * 7 - s.dx * 2, ty + py * 7 - s.dy * 2, tx - px * 7 - s.dx * 2, ty - py * 7 - s.dy * 2, 0xffffff)
+  G.tri(tx + s.dx * 13, ty + s.dy * 13, tx + px * 8 - s.dx * 3, ty + py * 8 - s.dy * 3, tx - px * 8 - s.dx * 3, ty - py * 8 - s.dy * 3, 0x1c2028)
+  G.tri(tx + s.dx * 10, ty + s.dy * 10, tx + px * 6 - s.dx * 1, ty + py * 6 - s.dy * 1, tx - px * 6 - s.dx * 1, ty - py * 6 - s.dy * 1, 0xffffff)
 end
 
 function Game:drawBall(b, time)

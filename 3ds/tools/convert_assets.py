@@ -129,6 +129,36 @@ for key in ['heart', 'heart_empty']:
     im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
     im.resize((im.width * 2, im.height * 2), Image.NEAREST).save(os.path.join(DST, 'img', 'hud_' + key + '.png'))
 
+# Fuentes de mapa de bits (la fuente del sistema de LovePotion pierde letras y gasta mucha
+# memoria): letras blancas con borde negro ya pintado, en dos tamanos
+from PIL import ImageDraw, ImageFont
+FONT_TTF = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+CHARS = ''.join(chr(c) for c in range(32, 127)) + 'áéíóúÁÉÍÓÚñÑüÜ¡¿×·…'
+fonts_meta = {}
+for size, stroke in ((12, 1), (24, 2)):
+    ft = ImageFont.truetype(FONT_TTF, size)
+    asc, desc = ft.getmetrics()
+    lh = asc + desc + 2 * stroke
+    AW = 512
+    atlas = Image.new('RGBA', (AW, 512), (0, 0, 0, 0))
+    d = ImageDraw.Draw(atlas)
+    x, y = 1, 1
+    glyphs = {}
+    for ch in CHARS:
+        adv = ft.getlength(ch)
+        bb = d.textbbox((0, 0), ch, font=ft, stroke_width=stroke)
+        gw = max(1, bb[2] - bb[0])
+        if x + gw + 2 > AW:
+            x = 1; y += lh + 2
+        d.text((x - bb[0], y), ch, font=ft, fill=(255, 255, 255, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+        glyphs[ord(ch)] = (x, y, gw, lh, bb[0], round(adv, 2))
+        x += gw + 2
+    used = y + lh + 2
+    hh = 8
+    while hh < used: hh *= 2
+    atlas.crop((0, 0, AW, hh)).save(os.path.join(DST, 'img', 'font%d.png' % size))
+    fonts_meta[size] = {'h': asc + desc, 'stroke': stroke, 'glyphs': glyphs}
+
 # metadatos de sprites (punto de apoyo, boca del canon...) del juego web
 sp = open(os.path.join(SRC, 'js/sprites.js')).read()
 sm = json.loads(re.search(r'const SPRITE_META = (\{.*?\});', sp, re.S).group(1))
@@ -157,6 +187,13 @@ with open(os.path.join(DST, 'meta.lua'), 'w') as f:
         f.write('  %s = %s,\n' % (k, lua(sm[k])))
     f.write('}\n')
     f.write('M.AIM_ANGLES = {%s}\n' % aim)
+    f.write('M.fonts = {\n')
+    for size, fm in fonts_meta.items():
+        f.write('  [%d] = { h = %d, stroke = %d, g = {\n' % (size, fm['h'], fm['stroke']))
+        for cp, gl in sorted(fm['glyphs'].items()):
+            f.write('    [%d] = {%d, %d, %d, %d, %d, %s},\n' % ((cp,) + gl[:5] + (repr(gl[5]),)))
+        f.write('  } },\n')
+    f.write('}\n')
     f.write('return M\n')
 
 # audio
