@@ -38,7 +38,7 @@ jobs:
       - name: Simbolos (para cuelgues)
         run: |
           A2L=$(ls /opt/devkitpro/devkitARM/bin/arm-none-eabi-addr2line)
-          for a in 0x36BB34 0x112AFC 0x327928 0x101650 0x399508 0x134214 0x4F91C8 0x2D4A44 0x446A0C 0x446928 0x101012E0 0x1012E0 0x2FAD70; do
+          for a in 0x10C884 0x10CA68 0x1823F0 0x2E9E08 0x2F2338 0x2F301C 0x2F246C 0x2F301C 0x10C884; do
             echo "$a $($A2L -f -C -e lp-build/lovepotion.elf $a | tr '\n' ' ')"
           done > out/crash-symbols.txt || true
           cat out/crash-symbols.txt
