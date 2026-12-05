@@ -30,16 +30,6 @@ jobs:
           cp build/lovepotion.elf ../lp-build/
           cp -r build/lovepotion_ctr_romfs ../lp-build/romfs || cp -r platform/ctr/romfs ../lp-build/romfs
           ls -la build ../lp-build ../lp-build/romfs
-      - name: Tools (makerom, bannertool)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          apt-get update -qq && apt-get install -y -qq unzip curl ffmpeg python3 python3-pil >/dev/null
-          curl -sSL -o mk.zip "$(curl -sSL https://api.github.com/repos/3DSGuy/Project_CTR/releases/latest | python3 -c 'import sys,json;print([a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if "makerom" in a["name"] and "ubuntu" in a["name"].lower()][0])')"
-          unzip -o mk.zip -d mk && find mk -type f -name 'makerom*' -exec cp {} /usr/local/bin/makerom \; && chmod +x /usr/local/bin/makerom
-          curl -sSL -o bt.zip https://github.com/Steveice10/bannertool/releases/download/1.2.0/bannertool.zip
-          unzip -o bt.zip -d bt && cp bt/linux-x86_64/bannertool /usr/local/bin/ && chmod +x /usr/local/bin/bannertool
-          makerom -version || true; bannertool 2>&1 | head -2 || true
       - name: Package
         run: bash 3ds/tools/package.sh
       - uses: actions/upload-artifact@v4

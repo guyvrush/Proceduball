@@ -17,11 +17,7 @@ find "$WORK/romfs/game" -name '*.png' | while read -r f; do
 done
 du -sh "$WORK/romfs"
 
-# icono y banner
-bannertool makesmdh -i 3ds/meta/icon.png -s "Procedu Ball" -l "Procedu Ball" -p "guyvrush" -o "$WORK/icon.bin"
-bannertool makebanner -i 3ds/meta/banner.png -a 3ds/meta/banner.wav -o "$WORK/banner.bin"
-
-"$X3DSX" lp-build/lovepotion.elf "$OUT/proceduball.3dsx" --smdh="$WORK/icon.bin" --romfs="$WORK/romfs"
-makerom -f cia -target t -o "$OUT/proceduball.cia" -elf lp-build/lovepotion.elf -rsf 3ds/tools/proceduball.rsf \
-  -banner "$WORK/banner.bin" -icon "$WORK/icon.bin" -DAPP_ROMFS="$WORK/romfs" -major 0 -minor 1 -micro 0
+# icono (SMDH) con la herramienta de devkitPro
+/opt/devkitpro/tools/bin/smdhtool --create "Procedu Ball" "El Pergola de Melilla" "guyvrush" 3ds/meta/icon.png "$WORK/icon.smdh"
+"$X3DSX" lp-build/lovepotion.elf "$OUT/proceduball.3dsx" --smdh="$WORK/icon.smdh" --romfs="$WORK/romfs"
 ls -la "$OUT"
