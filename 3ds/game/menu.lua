@@ -146,9 +146,6 @@ function M:drawTop()
   G.layer(-1)
   local lw, lh = G.pic("logo", 290 - 105, 6, 1)
   self:badge(290 + 105 - 4, 6 + lh - 14)
-  local best = Save.get("record", 0)
-  G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 290, 6 + lh + 10, { size = 13, align = "center", color = 0x3bceac })
-  G.text((CFG.BETA and "BETA v" or "DEMO v") .. CFG.VERSION .. " · 3DS", 396, 224, { size = 10, align = "right", color = CFG.BETA and 0xffb347 or 0x7fe0ff })
   if self.starting and math.floor(self.time / 0.08) % 2 == 0 then
     G.box(0, 0, 400, 240, 0xffe678, 0.25)
   end
@@ -207,7 +204,10 @@ function M:drawBottom()
     if sel then G.frame(30, by, 260, BTN_H, 0xffffff, on and 1 or 0.3) end
     G.text(label, 160, by + 9, { size = 15, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
   end
-  G.text("Cruceta: elegir · A: aceptar · B: volver\nTambién puedes tocar las opciones", 160, 196, { size = 10, align = "center", color = 0xc4ccd8 })
+  local best = Save.get("record", 0)
+  G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 160, 172, { size = 13, align = "center", color = 0x3bceac })
+  G.text("Cruceta: elegir · A: aceptar · B: volver", 160, 198, { size = 10, align = "center", color = 0xc4ccd8 })
+  G.text((CFG.BETA and "BETA v" or "DEMO v") .. CFG.VERSION .. " · 3DS", 316, 224, { size = 10, align = "right", color = CFG.BETA and 0xffb347 or 0x7fe0ff })
 end
 
 -- Selector (pantalla tactil): una columna de fases por acto
