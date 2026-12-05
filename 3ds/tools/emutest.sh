@@ -12,6 +12,16 @@ export LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=xcb
 Xvfb :99 -screen 0 1280x960x24 & XP=$!
 export DISPLAY=:99
 sleep 2
+# primer arranque sin juego para que cree su configuracion; luego se ajusta para Xvfb
+"$BIN" > /dev/null 2>&1 & P0=$!
+sleep 6; kill $P0 2>/dev/null; sleep 1
+CF=~/.config/azahar-emu/qt-config.ini
+if [ -f "$CF" ]; then
+  sed -i -e 's/^use_vsync=.*/use_vsync=false/' -e 's/^use_vsync\\default=.*/use_vsync\\default=false/' \
+         -e 's/^async_presentation=.*/async_presentation=false/' -e 's/^async_presentation\\default=.*/async_presentation\\default=false/' \
+         -e 's/^confirmClose=.*/confirmClose=false/' "$CF"
+  grep -n "use_vsync\|async_presentation" "$CF" > shots/cfg-changes.txt
+fi
 "$BIN" "$(pwd)/out/autotest.3dsx" > shots/emu.log 2>&1 & EP=$!
 sleep 3
 xdotool search --name "" getwindowname %@ 2>/dev/null | sort -u | head -20 > shots/windows.txt
