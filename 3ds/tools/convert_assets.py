@@ -120,6 +120,20 @@ for k in SPR:
         furn = Image.fromarray(fa, 'RGBA')
         e = OY // 2
         save('bg_act2_furn', mirror_side(mirror_ext(furn, e, 0), 8), sc, e, 8)
+        # fachada aparte: ventanas y soportales (huecos) se quedan en el fondo, mas hondos
+        fac = np.array(im).copy()
+        hole = np.zeros(fac.shape[:2], bool)
+        pil_up = [(80, 99), (228, 247), (380, 399)]
+        pil_dn = [(76, 100), (225, 248), (376, 400)]
+        def bays(y0, y1, pils):
+            xs = np.ones(w0, bool)
+            for a, b in pils: xs[a:b + 1] = False
+            hole[y0:y1 + 1, :] |= xs[None, :]
+        bays(0, 30, pil_up)       # ventanas del piso de arriba
+        bays(61, 98, pil_up)      # ventanas del piso de en medio
+        bays(127, 239, pil_dn)    # soportales (escaparates, cocteleria, Envasium)
+        fac[hole, 3] = 0
+        save('bg_act2_facade', mirror_side(mirror_ext(Image.fromarray(fac, 'RGBA'), e, 0), 8), sc, e, 8)
     if k.startswith('bg_'):
         e = OY // 2       # 9 filas fuente = 18 unidades del juego
         im = mirror_side(mirror_ext(im, e, 0), 8)

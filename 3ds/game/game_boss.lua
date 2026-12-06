@@ -590,7 +590,7 @@ function Game:startFinale()
   self:after(500, function() self:showBanner("¿¡QUÉ!?", "Algo se despierta bajo el estadio...", 1.8) end)
   self:after(1500, function()
     self:flash(500, 255, 60, 20)
-    self.bgKey, self.groundKey, self.bgAct, self.frontKey = F.BG, F.GROUND, nil, nil
+    self.bgKey, self.groundKey, self.bgAct, self.frontKey, self.furnKey, self.facadeKey = F.BG, F.GROUND, nil, nil, nil, nil
     for _ = 1, 40 do
       self.particles[#self.particles + 1] = { x = irnd(0, CFG.W), y = CFG.FLOOR - 4, vx = irnd(-60, 60), vy = irnd(-420, -120), life = 1.1, max = 1.1, color = pick({ 0xff3b1f, 0xff8a1f, 0xffd23f }), size = irnd(3, 6) }
     end
