@@ -154,6 +154,19 @@ for k in SPR:
             out = base[iy, ix].copy()
             out[..., 3] = np.where(d <= pad, 255, 0)
             return Image.fromarray(out, 'RGBA')
+        def arcade_key():
+            # soportales completos dibujados aparte (sin columnas), fondo magenta
+            ak = np.array(Image.open(os.path.join(ART, 'act2_arcade_key.png')).convert('RGB').resize((w0, h0), Image.LANCZOS)).astype(int)
+            r, g, b = ak[..., 0], ak[..., 1], ak[..., 2]
+            mag = (r > 170) & (b > 170) & (g < 110)
+            out = np.zeros((h0, w0, 4), np.uint8)
+            out[..., :3] = np.clip(ak, 0, 255)
+            # filas del soportal sin pintar (borde magenta) -> pixel opaco mas cercano
+            d, (iy, ix) = ndimage.distance_transform_edt(mag, return_indices=True)
+            out[..., :3] = out[iy, ix, :3]
+            y0, y1 = 127, 239
+            out[y0:y1 + 1, :, 3] = 255
+            return Image.fromarray(out, 'RGBA')
         def arcade_full():
             # soportales completos (sin columnas): detras de cada columna se continua cada
             # fila con el color medio de los pixeles del hueco a ambos lados (techo, luces,
@@ -189,7 +202,7 @@ for k in SPR:
         fac[win | arc, 3] = 0
         for name, layer in (('bg_act2_facade', Image.fromarray(fac, 'RGBA')),
                             ('bg_act2_win', hole_layer(win, 6)),
-                            ('bg_act2_arc', arcade_full())):
+                            ('bg_act2_arc', arcade_key() if os.path.exists(os.path.join(ART, 'act2_arcade_key.png')) else arcade_full())):
             mg = 14 if name == 'bg_act2_arc' else 8     # mas margen a la capa mas honda
             save(name, mirror_side(mirror_ext(layer, e, 0), mg), sc, e, mg)
     if k.startswith('bg_'):
