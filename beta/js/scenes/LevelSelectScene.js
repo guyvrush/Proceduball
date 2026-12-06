@@ -1,6 +1,7 @@
-// Selector de niveles (solo beta): una tarjeta por acto con la miniatura de su fondo y,
-// debajo, sus fases (1, 2 y BOSS). Si hay mas actos de los que caben, la galeria se
-// desplaza hacia la derecha (con el mando/teclado al moverse, o arrastrando en el movil).
+// Selector de niveles (solo beta), igual que en la 3DS: de fondo, el escenario del acto
+// elegido a pantalla completa, que se desliza en horizontal al cambiar de acto; en las fases
+// de jefe, su cara en el centro. Arriba, una franja fina con el nombre de la fase; abajo, una
+// columna de fases por acto (1-1, 1-2, JEFE).
 class LevelSelectScene extends Phaser.Scene {
   constructor() {
     super('LevelSelect');
@@ -11,111 +12,87 @@ class LevelSelectScene extends Phaser.Scene {
     Touch.setMode('menu');
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);
     const font = { fontFamily: 'Consolas, "Courier New", monospace', color: '#ffffff', stroke: '#000', strokeThickness: 5 };
+    this.acts = Math.min(CFG.ACTS.length, CFG.DEMO_LAST_ACT || CFG.ACTS.length);
+    this.stages = CFG.BOSS_EVERY;
+    this.FACES = ['boss0', 'boss2_j0', 'boss3_a0'];
+    this.NAMES = [CFG.BOSS.NAME, CFG.BOSS2.NAME, CFG.BOSS3.NAME];
 
-    // fondo: la ilustracion del menu, oscurecida
-    const mt = this.textures.get('menu_bg');
-    mt.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    const mi = mt.getSourceImage();
-    this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max((CFG.H + 2 * CFG.OY) / mi.height, (CFG.W + 2 * CFG.OX) / mi.width)).setTint(0x55506a);
-    this.add.text(CFG.W / 2, 34, 'SELECTOR DE NIVELES', { ...font, fontSize: '32px', fontStyle: 'bold', color: '#ffd23f' }).setOrigin(0.5);
-
-    // tarjetas: 3 a la vista; el resto, desplazando
-    this.CARD_W = 280; this.GAP = 30;
-    this.VIEW_X = (CFG.W - (3 * this.CARD_W + 2 * this.GAP)) / 2;
-    this.acts = CFG.ACTS.length;
-    this.stages = CFG.BOSS_EVERY;   // 2 fases + boss
-    this.gallery = this.add.container(this.VIEW_X, 0);
-    this.cells = [];   // [acto][fase] -> { box, text }
+    // escenarios de cada acto, uno al lado del otro (se desliza el contenedor)
+    const fullW = CFG.W + 2 * CFG.OX, fullH = CFG.H + 2 * CFG.OY;
+    this.slideW = fullW + 20;
+    this.slides = this.add.container(0, 0);
     for (let a = 0; a < this.acts; a++) {
-      const x = a * (this.CARD_W + this.GAP);
-      const card = this.add.graphics();
-      card.fillStyle(0x0a0820, 0.8).fillRoundedRect(x, 80, this.CARD_W, 290, 12);
-      card.lineStyle(3, 0xffd23f, 0.7).strokeRoundedRect(x, 80, this.CARD_W, 290, 12);
-      this.gallery.add(card);
-      this.gallery.add(this.add.text(x + this.CARD_W / 2, 104, 'ACTO ' + (a + 1), { ...font, fontSize: '24px', fontStyle: 'bold' }).setOrigin(0.5));
-      // miniatura del fondo del acto
       const key = CFG.ACTS[a].bg;
-      if (this.textures.exists(key)) {
-        const src = this.textures.get(key).getSourceImage();
-        const tw = this.CARD_W - 24;
-        const th = Math.round(tw * 9 / 16);
-        const img = this.add.image(x + 12, 128, key).setOrigin(0).setScale(tw / src.width, th / src.height);
-        this.gallery.add(img);
-        const fr = this.add.graphics();
-        fr.lineStyle(2, 0x000000, 1).strokeRect(x + 12, 128, tw, th);
-        this.gallery.add(fr);
-      }
-      // fases
+      if (!this.textures.exists(key)) continue;
+      const src = this.textures.get(key).getSourceImage();
+      const k = Math.max(fullW / src.width, fullH / src.height);
+      this.slides.add(this.add.image(CFG.W / 2 + a * this.slideW, CFG.H / 2, key).setScale(k));
+    }
+    // cara del jefe
+    this.face = this.add.image(CFG.W / 2, 190, this.FACES[0]).setVisible(false);
+
+    // franja de arriba con el titulo
+    this.add.rectangle(CFG.W / 2, -CFG.OY, fullW, 46 + CFG.OY, 0x0a0820, 0.7).setOrigin(0.5, 0);
+    this.title = this.add.text(CFG.W / 2, 23, '', { ...font, fontSize: '26px', fontStyle: 'bold' }).setOrigin(0.5);
+
+    // columnas de fases
+    const colW = 170, gap = 34, x0 = CFG.W / 2 - (this.acts * colW + (this.acts - 1) * gap) / 2;
+    this.cells = [];
+    this.heads = [];
+    for (let a = 0; a < this.acts; a++) {
+      const x = x0 + a * (colW + gap);
+      const head = this.add.text(x + colW / 2, 318, 'ACTO ' + (a + 1), { ...font, fontSize: '20px', fontStyle: 'bold' }).setOrigin(0.5);
+      this.heads.push(head);
       const row = [];
       for (let st = 0; st < this.stages; st++) {
         const boss = st === this.stages - 1;
-        const label = boss ? 'BOSS' : (a + 1) + '-' + (st + 1);
-        const bw = 78, bx = x + 16 + st * (bw + 11), by = 300;
+        const by = 340 + st * 56, bw = colW, bh = 46;
         const box = this.add.graphics();
-        const t = this.add.text(bx + bw / 2, by + 26, label, { ...font, fontSize: boss ? '20px' : '22px', fontStyle: 'bold', color: boss ? '#ff8a8a' : '#ffffff' }).setOrigin(0.5);
-        this.gallery.add(box); this.gallery.add(t);
-        const zone = this.add.zone(bx, by, bw, 52).setOrigin(0).setInteractive();
+        const t = this.add.text(x + bw / 2, by + bh / 2, boss ? 'JEFE' : (a + 1) + '-' + (st + 1), { ...font, fontSize: '24px', fontStyle: 'bold' }).setOrigin(0.5);
+        const zone = this.add.zone(x, by, bw, bh).setOrigin(0).setInteractive();
         zone.on('pointerup', () => {
-          if (this.dragged || this.starting) return;
-          this.selA = a; this.selS = st; this.refresh();
-          this.go();
+          if (this.starting) return;
+          if (this.selA === a && this.selS === st) { this.go(); return; }
+          this.selA = a; this.selS = st; this.refresh(); Sfx.play(this, 'sfx_move', 0.7);
         });
-        this.gallery.add(zone);
-        row.push({ box, t, bx, by, bw, boss });
+        row.push({ box, t, x, by, bw, bh, boss });
       }
       this.cells.push(row);
     }
-
-    // flechas si hay actos fuera de la vista
-    this.arrowL = this.add.text(18, 245, '◀', { ...font, fontSize: '34px', color: '#ffd23f' }).setOrigin(0.5);
-    this.arrowR = this.add.text(CFG.W - 18, 245, '▶', { ...font, fontSize: '34px', color: '#ffd23f' }).setOrigin(0.5);
-
-    this.add.text(CFG.W / 2, 410, Touch.enabled
-      ? 'Toca una fase para jugarla' + (this.acts > 3 ? ' · desliza para ver más actos' : '')
-      : '← → ↑ ↓ elegir fase    A / ESPACIO jugar    B / ESC volver',
+    this.add.text(CFG.W / 2, 520, Touch.enabled ? 'Toca una fase para elegirla y otra vez para jugar' : 'A / ESPACIO: jugar    B / ESC: volver',
       { ...font, fontSize: '15px', color: '#e0e6f0', strokeThickness: 4 }).setOrigin(0.5);
-    const back = this.add.text(CFG.W / 2, 456, '◀ VOLVER', { ...font, fontSize: '22px', fontStyle: 'bold' }).setOrigin(0.5).setInteractive();
-    back.on('pointerup', () => { if (!this.dragged) this.leave(); });
-
-    // arrastrar para desplazar la galeria (movil o raton)
-    this.scrollX = 0; this.dragged = false;
-    this.input.on('pointerdown', (p) => { this.dragFrom = p.x; this.dragStart = this.scrollX; this.dragged = false; });
-    this.input.on('pointermove', (p) => {
-      if (!p.isDown || this.dragFrom == null) return;
-      const dx = p.x - this.dragFrom;
-      if (Math.abs(dx) > 12) this.dragged = true;
-      if (this.dragged) { this.scrollX = Phaser.Math.Clamp(this.dragStart - dx, 0, this.maxScroll()); this.free = true; }
-    });
-    this.input.on('pointerup', () => { this.dragFrom = null; this.time.delayedCall(0, () => { this.dragged = false; }); });
+    if (Touch.enabled) {
+      const back = this.add.text(CFG.W - 16, 23, '✕', { ...font, fontSize: '26px' }).setOrigin(1, 0.5).setInteractive();
+      back.on('pointerup', () => this.leave());
+    }
 
     let last = Number(localStorage.getItem('burbujas.lastPicked')) || 1;
     if (last > this.acts * this.stages) last = 1;
     this.selA = actOf(last) - 1; this.selS = stageOf(last) - 1;
+    this.view = this.selA;
     this.starting = false;
     Music.play(this, 'music_menu');
     this.refresh();
-    this.scrollX = this.targetScroll();
-  }
-
-  maxScroll() { return Math.max(0, this.acts - 3) * (this.CARD_W + this.GAP); }
-
-  // desplazamiento para que el acto elegido quede a la vista
-  targetScroll() {
-    const step = this.CARD_W + this.GAP;
-    const first = Phaser.Math.Clamp(this.selA - 1, 0, Math.max(0, this.acts - 3));
-    const cur = Math.round(this.scrollX / step);
-    if (this.selA >= cur && this.selA <= cur + 2) return Phaser.Math.Clamp(cur * step, 0, this.maxScroll());
-    return Phaser.Math.Clamp(first * step, 0, this.maxScroll());
   }
 
   refresh() {
     this.cells.forEach((row, a) => row.forEach((c, st) => {
       const on = a === this.selA && st === this.selS;
+      const cur = a === this.selA;
       c.box.clear();
-      c.box.fillStyle(on ? 0xffd23f : c.boss ? 0x5a1f2e : 0x2a2150, 1).fillRoundedRect(c.bx, c.by, c.bw, 52, 8);
-      c.box.lineStyle(2, 0x000000, 1).strokeRoundedRect(c.bx, c.by, c.bw, 52, 8);
-      c.t.setColor(on ? '#1a1a1a' : c.boss ? '#ff8a8a' : '#ffffff').setStroke(on ? '#ffd23f' : '#000', on ? 0 : 5);
+      c.box.fillStyle(on ? 0xffd23f : cur ? 0x3a2f70 : 0x2a2150, on ? 1 : 0.88).fillRoundedRect(c.x, c.by, c.bw, c.bh, 8);
+      c.box.lineStyle(2, 0x000000, 1).strokeRoundedRect(c.x, c.by, c.bw, c.bh, 8);
+      c.t.setColor(on ? '#15102e' : c.boss ? '#ff8a8a' : '#ffffff').setStroke('#000', on ? 0 : 5);
     }));
+    this.heads.forEach((h, a) => h.setColor(a === this.selA ? '#ffd23f' : '#c8c2e8'));
+    const lv = this.selA * this.stages + this.selS + 1;
+    const boss = this.selS === this.stages - 1;
+    this.title.setText(actName(lv) + (boss ? '  ·  ' + this.NAMES[this.selA] : '')).setColor(boss ? '#ff6a6a' : '#ffffff');
+    if (boss && this.textures.exists(this.FACES[this.selA])) {
+      const key = this.FACES[this.selA];
+      const src = this.textures.get(key).getSourceImage();
+      this.face.setTexture(key).setScale(230 / src.height).setVisible(true);
+    } else this.face.setVisible(false);
   }
 
   go() {
@@ -139,29 +116,21 @@ class LevelSelectScene extends Phaser.Scene {
     WindowSize.handle(this, c);
     if (!this.starting) {
       let moved = false;
-      if (c.navRight) {
-        if (this.selS < this.stages - 1) this.selS++;
-        else if (this.selA < this.acts - 1) { this.selA++; this.selS = 0; }
-        moved = true;
-      }
-      if (c.navLeft) {
-        if (this.selS > 0) this.selS--;
-        else if (this.selA > 0) { this.selA--; this.selS = this.stages - 1; }
-        moved = true;
-      }
-      if (c.navDown && this.selA < this.acts - 1) { this.selA++; moved = true; }
-      if (c.navUp && this.selA > 0) { this.selA--; moved = true; }
-      if (moved) { this.free = false; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
+      // izquierda / derecha: acto (misma fase); arriba / abajo: fase dentro del acto
+      if (c.navRight && this.selA < this.acts - 1) { this.selA++; moved = true; }
+      if (c.navLeft && this.selA > 0) { this.selA--; moved = true; }
+      if (c.navDown && this.selS < this.stages - 1) { this.selS++; moved = true; }
+      if (c.navUp && this.selS > 0) { this.selS--; moved = true; }
+      if (moved) { this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
       if (c.confirm) this.go();
       if (c.back) { this.leave(); return; }
     }
-    // la galeria se desliza suave hasta el acto elegido (salvo si la estas arrastrando)
-    if (!this.free) this.scrollX += (this.targetScroll() - this.scrollX) * Math.min(1, delta / 90);
-    this.gallery.x = this.VIEW_X - this.scrollX;
-    const max = this.maxScroll();
-    this.arrowL.setVisible(this.scrollX > 4).setAlpha(Math.floor(time / 400) % 2 ? 1 : 0.5);
-    this.arrowR.setVisible(this.scrollX < max - 4).setAlpha(Math.floor(time / 400) % 2 ? 1 : 0.5);
-    // la fase elegida parpadea un poco
+    // el escenario se desliza hasta el acto elegido; la cara del jefe va con su escenario
+    this.view += (this.selA - this.view) * Math.min(1, delta / 110);
+    if (Math.abs(this.selA - this.view) < 0.002) this.view = this.selA;
+    this.slides.x = -this.view * this.slideW;
+    this.face.x = CFG.W / 2 + (this.selA - this.view) * this.slideW;
+    this.face.y = 190 + Math.sin(time / 260) * 3;
     const sel = this.cells[this.selA][this.selS];
     sel.t.setAlpha(this.starting ? (Math.floor(time / 80) % 2 ? 1 : 0.2) : 1);
   }
