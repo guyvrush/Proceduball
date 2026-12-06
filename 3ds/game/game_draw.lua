@@ -175,13 +175,14 @@ function Game:drawTop()
     G.shakeX, G.shakeY = 0, 0
   end
   -- fondo (al fondo en 3D)
-  G.layer(self.facadeKey and D_BG + 2 or D_BG)       -- con fachada aparte, los huecos van mas hondos
-  if self.bgKey then
+  G.layer(D_BG)
+  if self.facadeKey then
+    -- acto 2 por capas: soportales al fondo, ventanas algo mas cerca y la fachada delante
+    G.layer(D_BG + 2); G.spr("bg_act2_arc", 0, 0, { ox = 0, oy = 0, sx = 2 })
+    G.layer(D_BG - 0.6); G.spr("bg_act2_win", 0, 0, { ox = 0, oy = 0, sx = 2 })
+    G.layer(D_BG - 1.5); G.spr(self.facadeKey, 0, 0, { ox = 0, oy = 0, sx = 2 })
+  elseif self.bgKey then
     G.spr(self.bgKey, 0, 0, { ox = 0, oy = 0, sx = 2 })
-    if self.facadeKey then
-      G.layer(D_BG - 1.5)
-      G.spr(self.facadeKey, 0, 0, { ox = 0, oy = 0, sx = 2 })
-    end
   else
     G.rect(0, -CFG.OY, CFG.W, CFG.FLOOR + CFG.OY, 0x141a26)
   end

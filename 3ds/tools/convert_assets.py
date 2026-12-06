@@ -120,20 +120,47 @@ for k in SPR:
         furn = Image.fromarray(fa, 'RGBA')
         e = OY // 2
         save('bg_act2_furn', mirror_side(mirror_ext(furn, e, 0), 8), sc, e, 8)
-        # fachada aparte: ventanas y soportales (huecos) se quedan en el fondo, mas hondos
-        fac = np.array(im).copy()
-        hole = np.zeros(fac.shape[:2], bool)
+        # Profundidad del fondo: fachada delante, ventanas un poco mas hondas y soportales
+        # bastante mas. Cada hueco va en su capa, extendido por debajo de la fachada con sus
+        # propios pixeles de borde (no con otra copia de la fachada, que se veria doble).
+        from scipy import ndimage
+        base = np.array(im)
         pil_up = [(80, 99), (228, 247), (380, 399)]
         pil_dn = [(76, 100), (225, 248), (376, 400)]
         def bays(y0, y1, pils):
+            m = np.zeros(base.shape[:2], bool)
             xs = np.ones(w0, bool)
             for a, b in pils: xs[a:b + 1] = False
-            hole[y0:y1 + 1, :] |= xs[None, :]
-        bays(0, 30, pil_up)       # ventanas del piso de arriba
-        bays(61, 98, pil_up)      # ventanas del piso de en medio
-        bays(127, 239, pil_dn)    # soportales (escaparates, cocteleria, Envasium)
-        fac[hole, 3] = 0
-        save('bg_act2_facade', mirror_side(mirror_ext(Image.fromarray(fac, 'RGBA'), e, 0), 8), sc, e, 8)
+            m[y0:y1 + 1, :] = xs[None, :]
+            return m
+        win = bays(0, 30, pil_up) | bays(61, 98, pil_up)
+        arc = bays(127, 239, pil_dn)
+        # el hormigon que asome dentro de los rectangulos (bordes de pilares y forjados) es
+        # fachada: se quita de los huecos para que no salga repetido a otra profundidad
+        rr, gg, bb = base[..., 0].astype(int), base[..., 1].astype(int), base[..., 2].astype(int)
+        lum = (rr + gg + bb) / 3
+        concrete = (lum > 120) & (rr - bb > 8) & (rr - bb < 60) & (np.abs(rr - gg) < 30)
+        rect = win | arc
+        edge = rect & ~ndimage.binary_erosion(rect, iterations=6)
+        fac_px = edge & concrete
+        # solo lo conectado con la fachada de fuera (no los objetos claros del interior)
+        lab, _ = ndimage.label(fac_px | ~rect)
+        keep = np.isin(lab, np.unique(lab[~rect]))
+        fac_px &= keep
+        win &= ~fac_px
+        arc &= ~fac_px
+        def hole_layer(mask, pad):
+            d, (iy, ix) = ndimage.distance_transform_edt(~mask, return_indices=True)
+            out = base[iy, ix].copy()
+            out[..., 3] = np.where(d <= pad, 255, 0)
+            return Image.fromarray(out, 'RGBA')
+        fac = base.copy()
+        fac[win | arc, 3] = 0
+        for name, layer in (('bg_act2_facade', Image.fromarray(fac, 'RGBA')),
+                            ('bg_act2_win', hole_layer(win, 6)),
+                            ('bg_act2_arc', hole_layer(arc, 8))):
+            mg = 14 if name == 'bg_act2_arc' else 8     # mas margen a la capa mas honda
+            save(name, mirror_side(mirror_ext(layer, e, 0), mg), sc, e, mg)
     if k.startswith('bg_'):
         e = OY // 2       # 9 filas fuente = 18 unidades del juego
         im = mirror_side(mirror_ext(im, e, 0), 8)
