@@ -231,7 +231,7 @@ const CFG = {
     POINTS_HIT: 10,
     POINTS_KILL: 3000,
     // tamano visible de cada frame (pixeles del sprite) para la caja de choque
-    DIMS: { j0: [80, 92], j1: [90, 80], j2: [75, 111], j3: [79, 105], j4: [78, 123], j5: [88, 58], p0: [76, 92], p1: [75, 92], p2: [76, 92], p3: [77, 92], p4: [79, 92] },
+    DIMS: { j0: [80, 92], j1: [89, 70], j2: [72, 104], j3: [76, 96], j4: [76, 108], j5: [90, 51], p0: [78, 94], p1: [78, 94], p2: [77, 97], p3: [78, 96], p4: [80, 94] },
   },
   // Boss del acto 3 (fase 3-3): la cabeza que vomita balones. Vuela rapido por la mitad de
   // arriba y escupe balones que rebotan por toda la pantalla. Arpon o navaja: revientan el
