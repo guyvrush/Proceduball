@@ -154,11 +154,42 @@ for k in SPR:
             out = base[iy, ix].copy()
             out[..., 3] = np.where(d <= pad, 255, 0)
             return Image.fromarray(out, 'RGBA')
+        def arcade_full():
+            # soportales completos (sin columnas): detras de cada columna se continua cada
+            # fila con el color medio de los pixeles del hueco a ambos lados (techo, luces,
+            # escaparates y suelo siguen en horizontal, sin manchas)
+            out = base.copy()
+            y0, y1 = 127, 239
+            for y in range(y0, y1 + 1):
+                row = arc[y]
+                xs = np.where(row)[0]
+                if len(xs) == 0: continue
+                x = 0
+                while x < w0:
+                    if row[x]:
+                        x += 1; continue
+                    x2 = x
+                    while x2 < w0 and not row[x2]: x2 += 1
+                    left = base[y, max(0, x - 6):x, :3] if x > 0 else np.zeros((0, 3))
+                    right = base[y, x2:min(w0, x2 + 6), :3]
+                    smp = np.concatenate([left, right]) if len(left) + len(right) else base[y, xs, :3]
+                    col = np.median(smp, axis=0)
+                    # degradado suave entre el color de cada lado
+                    cl = np.median(left, axis=0) if len(left) else col
+                    cr = np.median(right, axis=0) if len(right) else col
+                    n = x2 - x
+                    for i in range(n):
+                        t = (i + 0.5) / n
+                        out[y, x + i, :3] = (cl * (1 - t) + cr * t).astype(np.uint8)
+                    x = x2
+            out[..., 3] = 0
+            out[y0:y1 + 1, :, 3] = 255
+            return Image.fromarray(out, 'RGBA')
         fac = base.copy()
         fac[win | arc, 3] = 0
         for name, layer in (('bg_act2_facade', Image.fromarray(fac, 'RGBA')),
                             ('bg_act2_win', hole_layer(win, 6)),
-                            ('bg_act2_arc', hole_layer(arc, 8))):
+                            ('bg_act2_arc', arcade_full())):
             mg = 14 if name == 'bg_act2_arc' else 8     # mas margen a la capa mas honda
             save(name, mirror_side(mirror_ext(layer, e, 0), mg), sc, e, mg)
     if k.startswith('bg_'):
