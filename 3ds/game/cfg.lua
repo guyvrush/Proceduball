@@ -93,8 +93,7 @@ local CFG = {
     DART_TIME = 1.8, DART_SPEED = 560, SEEK_TIME = 0.9, JUMPS = 3, JUMP_HEIGHT = 330, JUMP_DX = 170,
     GRAVITY = 1500, SQUASH_TIME = 0.16, IMPACT_HOLD = 0.14, FLUTTER_TIME = 2.2, FLUTTER_SPEED = 420,
     REST_TIME = 2.4, BREED_EVERY = 0.2, BREED_MINIONS = 4, MARGIN = 90, POINTS_HIT = 10, POINTS_KILL = 3000,
-    DIMS = { j0 = { 80, 92 }, j1 = { 90, 80 }, j2 = { 75, 111 }, j3 = { 79, 105 }, j4 = { 78, 123 }, j5 = { 88, 58 },
-      p0 = { 76, 92 }, p1 = { 75, 92 }, p2 = { 76, 92 }, p3 = { 77, 92 }, p4 = { 79, 92 } },
+    DIMS = { j0 = { 80, 92 }, j1 = { 89, 70 }, j2 = { 72, 104 }, j3 = { 76, 96 }, j4 = { 76, 108 }, j5 = { 90, 51 }, p0 = { 78, 94 }, p1 = { 78, 94 }, p2 = { 77, 97 }, p3 = { 78, 96 }, p4 = { 80, 94 } },
   },
   BOSS3 = {
     NAME = "EL VOMITABALONES", HP = 50, SCALE = 1.7, Y_MIN = 235, Y_MAX = 295,
