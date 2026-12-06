@@ -19,15 +19,24 @@ class LevelSelectScene extends Phaser.Scene {
 
     // escenarios de cada acto, uno al lado del otro (se desliza el contenedor)
     const fullW = CFG.W + 2 * CFG.OX, fullH = CFG.H + 2 * CFG.OY;
-    this.slideW = fullW + 20;
-    this.slides = this.add.container(0, 0);
+    // cada escenario cubre la pantalla entera; si para cubrir el alto sale mas ancho que la
+    // pantalla (formato con franjas arriba y abajo), la separacion entre escenarios usa ese
+    // ancho para que el siguiente no asome por el borde
+    const imgs = [];
+    let maxW = fullW;
     for (let a = 0; a < this.acts; a++) {
       const key = CFG.ACTS[a].bg;
-      if (!this.textures.exists(key)) continue;
+      if (!this.textures.exists(key)) { imgs.push(null); continue; }
       const src = this.textures.get(key).getSourceImage();
       const k = Math.max(fullW / src.width, fullH / src.height);
-      this.slides.add(this.add.image(CFG.W / 2 + a * this.slideW, CFG.H / 2, key).setScale(k));
+      imgs.push({ key, k });
+      maxW = Math.max(maxW, src.width * k);
     }
+    this.slideW = Math.ceil(maxW) + 20;
+    this.slides = this.add.container(0, 0);
+    imgs.forEach((im, a) => {
+      if (im) this.slides.add(this.add.image(CFG.W / 2 + a * this.slideW, CFG.H / 2, im.key).setScale(im.k));
+    });
     // cara del jefe
     this.face = this.add.image(CFG.W / 2, 190, this.FACES[0]).setVisible(false);
 
