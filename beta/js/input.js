@@ -130,10 +130,10 @@ const Controls = {
     }
   },
 
-  poll() {
-    const k = this.keys;
-    const p = this.pressed;
-    this.pressed = {};
+  // Lee teclado (useKeys), los mandos de la lista y el tactil (useTouch). pre separa el
+  // estado de flancos de cada jugador cuando hay varios.
+  _build(p, pads, useKeys, useTouch, pre) {
+    const k = useKeys ? this.keys : { left: {}, right: {}, up: {}, down: {}, a: {}, d: {}, w: {}, s: {} };
 
     const kLeft = k.left.isDown || k.a.isDown;
     const kRight = k.right.isDown || k.d.isDown;
@@ -161,7 +161,7 @@ const Controls = {
     let aim = null;
     const acc = { fire: 0, jump: 0, dash: 0, melee: 0, fist: 0, back: 0, quit: 0, pause: 0, select: 0, up: 0, down: 0, left: 0, right: 0 };
     let lyAll = 0, lxAll = 0;
-    for (const pad of this._pads()) {
+    for (const pad of pads) {
       const B = this.bindingFor(pad);
       const lx = this._axis(pad, B.lx);
       const ly = this._axis(pad, B.ly);
@@ -182,28 +182,27 @@ const Controls = {
     acc.left = Math.max(acc.left, -lxAll);
     acc.right = Math.max(acc.right, lxAll);
 
-    const padFire = this._edge('fire', acc.fire);
-    const padJump = this._edge('jump', acc.jump);
+    const padFire = this._edge(pre + 'fire', acc.fire);
+    const padJump = this._edge(pre + 'jump', acc.jump);
     if (padFire) fire = true;
     if (padJump) jump = true;
-    if (this._edge('dash', acc.dash)) dash = true;
-    if (this._edge('melee', acc.melee)) melee = true;
-    if (this._edge('fist', acc.fist)) fist = true;
+    if (this._edge(pre + 'dash', acc.dash)) dash = true;
+    if (this._edge(pre + 'melee', acc.melee)) melee = true;
+    if (this._edge(pre + 'fist', acc.fist)) fist = true;
     if (padFire || padJump) confirm = true;
     const keyBack = back;   // ESC / Retroceso (en partida el boton B del mando no saca al menu)
-    if (this._edge('back', acc.back)) back = true;
-    const quit = this._edge('quit', acc.quit);   // Y / triangulo: salir al menu desde la pausa
-    if (this._edge('pause', acc.pause)) pause = true;
-    if (this._edge('select', acc.select)) fullscreen = true;
-    if (this._edge('up', acc.up)) navUp = true;
-    if (this._edge('down', acc.down)) navDown = true;
-    if (this._edge('left', acc.left)) navLeft = true;
-    if (this._edge('right', acc.right)) navRight = true;
-    this.prev._block = false;
+    if (this._edge(pre + 'back', acc.back)) back = true;
+    const quit = this._edge(pre + 'quit', acc.quit);   // Y / triangulo: salir al menu desde la pausa
+    if (this._edge(pre + 'pause', acc.pause)) pause = true;
+    if (this._edge(pre + 'select', acc.select)) fullscreen = true;
+    if (this._edge(pre + 'up', acc.up)) navUp = true;
+    if (this._edge(pre + 'down', acc.down)) navDown = true;
+    if (this._edge(pre + 'left', acc.left)) navLeft = true;
+    if (this._edge(pre + 'right', acc.right)) navRight = true;
 
     // controles tactiles
     let touchBack = false;
-    if (Touch.enabled) {
+    if (Touch.enabled && useTouch) {
       const t = Touch.take();
       move += Touch.move;
       if (t.fire) fire = true;
@@ -237,6 +236,32 @@ const Controls = {
       winSize,
       navUp, navDown, navLeft, navRight,
     };
+  },
+
+  poll() {
+    const p = this.pressed;
+    this.pressed = {};
+    const c = this._build(p, this._pads(), true, true, '');
+    this.prev._block = false;
+    return c;
+  },
+
+  // Varios jugadores en el mismo equipo: un mando por jugador. Si hay tantos mandos como
+  // jugadores, el teclado (y el tactil) tambien manejan al P1; si falta uno, el P1 juega con
+  // teclado / tactil y los mandos son del P2 en adelante.
+  pollPlayers(n) {
+    const p = this.pressed;
+    this.pressed = {};
+    const pads = this._pads();
+    const out = [];
+    const shift = pads.length >= n ? 0 : 1;
+    for (let i = 0; i < n; i++) {
+      const pi = i - shift;
+      const list = pi >= 0 && pads[pi] ? [pads[pi]] : [];
+      out.push(this._build(i === 0 ? p : {}, list, i === 0, i === 0, i ? 'p' + i + ':' : ''));
+    }
+    this.prev._block = false;
+    return out;
   },
 
   // Estado en bruto de los mandos (para configurar y diagnosticar)
