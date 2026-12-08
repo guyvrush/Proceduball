@@ -106,6 +106,7 @@ class MenuScene extends Phaser.Scene {
     }
     if (this.page === 'players') return ['SINGLE PLAYER', CFG.BETA ? 'COOP' : 'COOP (BLOQUEADO)', 'VOLVER'];
     if (this.page === 'mate') return ['1 JUGADOR + CPU', '2 JUGADORES', 'VOLVER'];
+    if (this.page === 'sound') return ['MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'VOLVER'];
     if (this.page === 'char') return [...Object.values(CFG.CHARS).map((c) => (this.pending && this.pending.players.length > 1 ? 'P1: ' : '') + c.name), 'VOLVER'];
     const label = {
       0: () => 'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
@@ -113,16 +114,15 @@ class MenuScene extends Phaser.Scene {
       2: () => 'SELECTOR DE NIVELES',
       3: () => 'CONFIGURAR MANDO',
       4: () => 'VOLVER',
-      5: () => 'MÚSICA: ' + Volume.music + '%',
-      6: () => 'EFECTOS: ' + Volume.sfx + '%',
+      7: () => 'SONIDO',
     };
     return this.optIds().map((id) => label[id]());
   }
 
-  // Opciones visibles: 0 pantalla, 1 formato, 5 musica, 6 efectos, 2 selector de niveles (solo
-  // beta), 3 mando, 4 volver. En el movil no hay pantalla, formato ni mando.
+  // Opciones visibles: 0 pantalla, 1 formato, 7 sonido, 2 selector de niveles (solo beta),
+  // 3 mando, 4 volver. En el movil no hay pantalla, formato ni mando.
   optIds() {
-    const ids = Touch.enabled ? [5, 6, 2, 4] : [0, 1, 5, 6, 2, 3, 4];
+    const ids = Touch.enabled ? [7, 2, 4] : [0, 1, 7, 2, 3, 4];
     return CFG.BETA ? ids : ids.filter((id) => id !== 2);
   }
 
@@ -174,6 +174,11 @@ class MenuScene extends Phaser.Scene {
       } else this.go('players');
       return;
     }
+    if (this.page === 'sound') {
+      if (this.sel < 2) { Volume.step(this.sel === 0 ? 'music' : 'sfx', dir); if (!dir) Sfx.play(this, 'sfx_move', 0.9); this.refresh(); }
+      else if (!dir) { this.go('options'); this.sel = this.optIds().indexOf(7); this.refresh(); }
+      return;
+    }
     if (this.page === 'char') {
       if (dir) return;
       const ids = Object.keys(CFG.CHARS);
@@ -202,9 +207,9 @@ class MenuScene extends Phaser.Scene {
       this.cameras.main.fadeOut(250);
       this.time.delayedCall(300, () => location.reload());
       return;
-    } else if (opt === 5 || opt === 6) {
-      Volume.step(opt === 5 ? 'music' : 'sfx', dir);
-      Sfx.play(this, 'sfx_move', 0.9);
+    } else if (opt === 7) {
+      if (!dir) { this.go('sound'); this.optBack = this.sel; }
+      return;
     } else if (opt === 2) {
       if (!dir) this.scene.start('LevelSelect');
       return;
@@ -242,9 +247,9 @@ class MenuScene extends Phaser.Scene {
     if (this.starting) { this.itemTexts.forEach((t, i) => t.setAlpha(i === this.sel ? (Math.floor(time / 80) % 2 ? 1 : 0.2) : 1)); return; }
     if (c.navUp) { this.sel = (this.sel - 1 + n) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.navDown) { this.sel = (this.sel + 1) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
-    if (this.page === 'options' && (c.navLeft || c.navRight) && [0, 1, 5, 6].includes(this.optIds()[this.sel])) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
+    if ((c.navLeft || c.navRight) && ((this.page === 'options' && [0, 1].includes(this.optIds()[this.sel])) || (this.page === 'sound' && this.sel < 2))) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.confirm) this.pick();
-    if (c.back && this.page !== 'main') { this.go({ mate: 'players', char: this.charBack || 'players' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
+    if (c.back && this.page !== 'main') { this.go({ mate: 'players', char: this.charBack || 'players', sound: 'options' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
 
     // la opcion elegida parpadea
     const on = Math.floor(time / 260) % 2 === 0;
