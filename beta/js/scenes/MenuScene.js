@@ -64,7 +64,7 @@ class MenuScene extends Phaser.Scene {
     this.panel.lineStyle(2, 0xffd23f, 0.6).strokeRoundedRect(RX - 200, 236, 400, 210, 14);
 
     const best = Number(localStorage.getItem('burbujas.record') || 0);
-    this.add.text(RX, 252, 'RÉCORD  ' + String(best).padStart(6, '0'), { ...font, fontSize: '16px', color: '#3bceac', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
+    this.recordText = this.add.text(RX, 252, 'RÉCORD  ' + String(best).padStart(6, '0'), { ...font, fontSize: '16px', color: '#3bceac', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
 
     this.itemTexts = [];
     for (let i = 0; i < 7; i++) {
@@ -90,7 +90,8 @@ class MenuScene extends Phaser.Scene {
       { ...font, fontSize: '13px', color: '#e0e6f0', align: 'center', lineSpacing: 4, stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
     this.padText = this.add.text(RX, 514, '', { ...font, fontSize: '12px', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
 
-    const ver = this.add.text(CFG.W + CFG.OX - 8, CFG.H + CFG.OY - 6, '', { ...font, fontSize: '12px', color: '#c4ccd8', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 1);
+    // en el movil se aparta de la esquina redondeada / isla de la pantalla
+    const ver = this.add.text(CFG.W + CFG.OX - (CFG.TOUCH ? 34 : 8), CFG.H + CFG.OY - (CFG.TOUCH ? 10 : 6), '', { ...font, fontSize: '12px', color: '#c4ccd8', stroke: '#000', strokeThickness: 3 }).setOrigin(1, 1);
     // etiqueta del canal: BETA (naranja) o DEMO (la version oficial, de momento solo el acto 1)
     const tag = CFG.BETA ? 'BETA' : 'DEMO';
     ver.setColor(CFG.BETA ? '#ffb347' : '#7fe0ff');
@@ -135,7 +136,8 @@ class MenuScene extends Phaser.Scene {
     if (this.page === 'players') return ['SINGLE PLAYER', CFG.BETA ? 'COOP' : 'COOP (BLOQUEADO)', 'VOLVER'];
     if (this.page === 'mate') return ['1 JUGADOR + CPU', '2 JUGADORES', 'VOLVER'];
     if (this.page === 'sound') return ['MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'VOLVER'];
-    if (this.page === 'char') return [...Object.values(CFG.CHARS).map((c) => (this.pending && this.pending.players.length > 1 ? 'P1: ' : '') + c.name), 'VOLVER'];
+    if (this.page === 'char') return [];
+    if (this.page === 'char_old') return [...Object.values(CFG.CHARS).map((c) => (this.pending && this.pending.players.length > 1 ? 'P1: ' : '') + c.name), 'VOLVER'];
     const label = {
       0: () => 'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
       1: () => 'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
@@ -164,13 +166,16 @@ class MenuScene extends Phaser.Scene {
       t.setFontSize(this.page === 'main' ? 28 : this.page === 'options' && list.length > 5 ? 19 : 22);
       t.setY(this.page === 'options' ? (list.length > 5 ? 283 + i * 24 : 296 + i * 34) : this.page === 'mate' ? 296 + i * 48 : 300 + i * 40);
     });
-    const hint = this.page === 'mate' && !Touch.enabled;
-    this.itemHint.setText(hint ? 'pulsa un botón en el mando' : '').setY(296 + 48 + 24);
+    const hint = this.page === 'mate';
+    this.itemHint.setText(hint ? (Touch.enabled ? 'con 2 mandos conectados' : 'pulsa un botón en el mando') : '').setY(296 + 48 + 24);
+    if (this.charUI) this.charUI.setVisible(this.page === 'char');
+    if (this.recordText) this.recordText.setVisible(this.page !== 'char');
   }
 
   go(page) {
     this.page = page;
     this.sel = 0;
+    if (page === 'char') this.charStart();
     this.refresh();
     const coop = this.bgCoop && (page === 'mate' || (page === 'char' && this.pending && this.pending.players.length > 1));
     if (coop !== this.coopOn) {
@@ -178,6 +183,131 @@ class MenuScene extends Phaser.Scene {
       this.tweens.killTweensOf(this);
       this.tweens.add({ targets: this, coopT: coop ? 1 : 0, duration: 650, ease: 'Cubic.easeInOut', onUpdate: () => this.placeCoop() });
     }
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Eleccion de personaje con las caras del marcador, una al lado de la otra. Cada jugador
+  // humano mueve su indicador (J1 rojo, J2 turquesa) con su mando y acepta: esa cara queda
+  // para el y el otro ya no puede cogerla; con B (Xbox) / A (Switch) la suelta. En single
+  // player IT es un desbloqueable: en blanco y negro con un candado.
+  // ------------------------------------------------------------------------------------------
+  charStart() {
+    const ids = Object.keys(CFG.CHARS);
+    const humans = this.pending.players.filter((p) => p.type === 'human').length;
+    this.cs = { ids, humans, sel: [0, Math.min(1, ids.length - 1)], lock: [null, null], single: this.pending.players.length === 1 };
+    if (!this.charUI) this.makeCharUI();
+    this.charUI.setVisible(true);
+    this.charTitle.setText('ELIGE PERSONAJE');
+  }
+
+  faceKey(id) { return id === 'hero' ? 'face' : id + '_face'; }
+  charLocked(id) { return this.cs.single && id !== 'hero'; }   // por ahora: IT se desbloquea mas adelante
+
+  makeCharUI() {
+    const font = { fontFamily: 'Consolas, "Courier New", monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 5 };
+    const ids = Object.keys(CFG.CHARS);
+    // version en gris de cada cara, para los personajes bloqueados
+    for (const id of ids) {
+      const k = this.faceKey(id), gk = k + '_gray';
+      if (this.textures.exists(gk) || !this.textures.exists(k)) continue;
+      const src = this.textures.get(k).getSourceImage();
+      const ct = this.textures.createCanvas(gk, src.width, src.height);
+      const ctx = ct.getContext();
+      ctx.drawImage(src, 0, 0);
+      const d = ctx.getImageData(0, 0, src.width, src.height);
+      for (let i = 0; i < d.data.length; i += 4) {
+        const v = 0.3 * d.data[i] + 0.59 * d.data[i + 1] + 0.11 * d.data[i + 2];
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = v * 0.8;
+      }
+      ctx.putImageData(d, 0, 0);
+      ct.refresh();
+    }
+    const ui = this.add.container(0, 0).setDepth(20);
+    this.charTitle = this.add.text(this.RX, 262, '', { ...font, fontSize: '18px', color: '#ffffff', strokeThickness: 4 }).setOrigin(0.5);
+    ui.add(this.charTitle);
+    this.charFrames = this.add.graphics();
+    ui.add(this.charFrames);
+    this.charFaces = ids.map((id, i) => {
+      const x = this.RX + (i - (ids.length - 1) / 2) * 140;
+      const img = this.add.image(x, 334, this.faceKey(id)).setOrigin(0.5);
+      img.setScale(84 / img.height);
+      const name = this.add.text(x, 384, CFG.CHARS[id].name, { ...font, fontSize: '16px', color: '#ffffff', strokeThickness: 4 }).setOrigin(0.5);
+      // candado de desbloqueable
+      const lock = this.add.graphics();
+      lock.fillStyle(0x1b1b22, 1).fillRoundedRect(x - 15, 332, 30, 24, 4);
+      lock.fillStyle(0xffd23f, 1).fillRoundedRect(x - 12, 335, 24, 18, 3);
+      lock.lineStyle(5, 0x1b1b22, 1).beginPath().arc(x, 332, 10, Math.PI, 0).strokePath();
+      lock.lineStyle(3, 0xffd23f, 1).beginPath().arc(x, 332, 10, Math.PI, 0).strokePath();
+      lock.fillStyle(0x1b1b22, 1).fillRect(x - 2, 340, 4, 8);
+      img.setInteractive().on('pointerdown', () => { if (this.page === 'char' && Touch.enabled) { this.cs.sel[0] = i; this.charAccept(0); } });
+      ui.add([img, name, lock]);
+      return { id, x, img, name, lock };
+    });
+    // indicadores J1 / J2: flecha que apunta a la cara y etiqueta debajo
+    this.charCursors = [['J1', '#ff4040'], ['J2', '#3bd6c6']].map(([t, col]) => {
+      const arrow = this.add.text(0, 0, '▲', { ...font, fontSize: '20px', color: col, strokeThickness: 4 }).setOrigin(0.5);
+      const label = this.add.text(0, 0, t, { ...font, fontSize: '17px', color: col, strokeThickness: 4 }).setOrigin(0.5);
+      ui.add([arrow, label]);
+      return { arrow, label, col: Phaser.Display.Color.HexStringToColor(col).color };
+    });
+    this.charUI = ui;
+  }
+
+  charAccept(k) {
+    const cs = this.cs, id = cs.ids[cs.sel[k]];
+    if (this.charLocked(id)) { Sfx.play(this, 'sfx_move'); Toast.show(CFG.CHARS[id].name + ': bloqueado', 1500); return; }
+    if (cs.lock.some((l, j) => j !== k && l === cs.sel[k])) { Sfx.play(this, 'sfx_move'); return; }   // ya es del otro
+    cs.lock[k] = cs.sel[k];
+    Sfx.play(this, 'sfx_accept');
+    if (cs.lock.slice(0, cs.humans).every((l) => l !== null)) {
+      // todos listos: los humanos llevan lo que han elegido y la CPU el personaje libre
+      const taken = cs.lock.slice(0, cs.humans);
+      let h = 0;
+      this.pending.players.forEach((pl) => {
+        if (pl.type === 'human') pl.char = cs.ids[taken[h++]];
+        else pl.char = cs.ids.find((x, j) => !taken.includes(j)) || cs.ids[0];
+      });
+      this.startGame(this.pending);
+    }
+  }
+
+  charUpdate(time) {
+    const cs = this.cs, n = cs.ids.length;
+    const ctl = cs.humans > 1 ? Controls.pollPlayers(cs.humans) : [Controls.poll()];
+    for (let k = 0; k < cs.humans; k++) {
+      const c = ctl[k];
+      if (cs.lock[k] === null) {
+        if (c.navLeft || c.navRight) { cs.sel[k] = (cs.sel[k] + (c.navLeft ? n - 1 : 1)) % n; Sfx.play(this, 'sfx_move', 0.7); }
+        if (c.confirm) this.charAccept(k);
+        else if (c.back && k === 0) { this.go(this.charBack || 'players'); Sfx.play(this, 'sfx_move'); return; }
+      } else if (c.back) { cs.lock[k] = null; Sfx.play(this, 'sfx_move'); }
+      if (this.starting) break;
+    }
+    // dibujo: caras (gris + candado si esta bloqueada), marco del color de quien la tiene,
+    // y los indicadores flotando
+    const g = this.charFrames.clear();
+    this.charFaces.forEach((f, i) => {
+      const locked = this.charLocked(f.id);
+      f.img.setTexture(locked ? this.faceKey(f.id) + '_gray' : this.faceKey(f.id));
+      f.img.setScale(84 / f.img.height);
+      f.lock.setVisible(locked);
+      f.name.setColor(locked ? '#8a8f9c' : '#ffffff');
+      const owner = cs.lock.findIndex((l, k) => k < cs.humans && l === i);
+      if (owner >= 0) {
+        g.lineStyle(4, this.charCursors[owner].col, 1).strokeRoundedRect(f.x - 52, 288, 104, 106, 10);
+      }
+    });
+    const bob = Math.sin(time / 180) * 4;
+    this.charCursors.forEach((cur, k) => {
+      const on = k < cs.humans;
+      cur.arrow.setVisible(on); cur.label.setVisible(on);
+      if (!on) return;
+      const both = cs.humans > 1 && cs.sel[0] === cs.sel[1];
+      const x = this.charFaces[cs.sel[k]].x + (both ? (k ? 22 : -22) : 0);
+      const locked = cs.lock[k] !== null;
+      cur.arrow.setPosition(x, 406 + (locked ? 0 : bob));
+      cur.label.setPosition(x, 426).setText(locked ? (k ? 'J2 ✓' : 'J1 ✓') : (k ? 'J2' : 'J1'));
+    });
   }
 
   // t = 0: menu normal; t = 1: fondo coop y la columna de opciones en el centro. La camara se
@@ -238,7 +368,11 @@ class MenuScene extends Phaser.Scene {
     }
     if (this.page === 'mate') {
       if (dir) return;
-      if (this.sel === 1 && Controls._pads().length < 1) { Toast.show('Conecta un mando y pulsa un botón para el P2', 2200); return; }
+      const need = this.sel === 1 ? (Touch.enabled ? 2 : 1) : (Touch.enabled ? 1 : 0);
+      if (this.sel < 2 && Controls._pads().length < need) {
+        Toast.show(Touch.enabled ? 'En el móvil el coop se juega con mando: conecta ' + (need > 1 ? '2 mandos' : 'un mando') + ' y pulsa un botón' : 'Conecta un mando y pulsa un botón para el P2', 2600);
+        return;
+      }
       if (this.sel < 2) {
         this.pending = { level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: this.sel === 0 ? 'cpu' : 'human' }] };
         this.charBack = 'mate'; this.go('char');
@@ -321,6 +455,7 @@ class MenuScene extends Phaser.Scene {
         im.y = im.baseY + Math.sin(t * f.sp + f.i * 2.3) * f.amp;
       }
     }
+    if (this.page === 'char' && !this.starting) { this.charUpdate(time); return; }
     const c = Controls.poll();
     WindowSize.handle(this, c);
 

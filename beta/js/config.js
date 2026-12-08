@@ -373,6 +373,10 @@ CFG.DEMO_LAST_ACT = CFG.BETA ? 3 : 1;
 
 CFG.ASPECT = (() => { try { return localStorage.getItem('burbujas.aspect') || 'auto'; } catch (e) { return 'auto'; } })();
 CFG.autoOY = () => {
+  // en el movil siempre se juega en horizontal: nunca franjas arriba/abajo. Antes, si la app se
+  // abria con el telefono aun en vertical, salia un formato "alto" que luego quedaba con bandas
+  // negras a los lados al girarlo
+  if (CFG.TOUCH) return 0;
   let a = window.innerWidth / Math.max(1, window.innerHeight);
   // ventana (casi) a pantalla completa: manda la forma de la pantalla
   if (screen.width && screen.height && window.innerWidth >= screen.width * 0.9 && window.innerHeight >= screen.height * 0.85) {

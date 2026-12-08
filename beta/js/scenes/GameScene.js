@@ -120,7 +120,8 @@ class GameScene extends Phaser.Scene {
 
   create() {
     Controls.attach(this);
-    Touch.setMode('game');
+    // en el coop del movil se juega con mandos: sin controles tactiles en pantalla
+    Touch.setMode(this.pdefs.length > 1 ? 'pads' : 'game');
     this.events.once('shutdown', () => Touch.setPaused(false));
     // Fondo del acto (pantalla completa) y sus trabajadores
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);   // franjas extra: arriba/abajo (16:10) o a los lados (movil)
