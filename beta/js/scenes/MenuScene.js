@@ -203,8 +203,10 @@ class MenuScene extends Phaser.Scene {
     const p2 = this.prota2.fx;
     place(this.prota2, st * p2[0] + tx, st * p2[1] + ty, st);
     const fade = Phaser.Math.Clamp((t - 0.25) / 0.5, 0, 1);
+    // el prota sin cuerda va siempre opaco por encima: solo se desvanece la cuerda del de
+    // debajo (fundir los dos a la vez dejaba ver el fondo a traves del cuerpo a mitad)
     this.heroLayer.setAlpha(1 - fade);
-    this.prota2.setAlpha(fade);
+    this.prota2.setAlpha(1);
     // en el coop el logo (con su etiqueta) mas pequeno y algo mas abajo, para que el gancho
     // no pise la pistola del prota
     if (!this.badge) return;
