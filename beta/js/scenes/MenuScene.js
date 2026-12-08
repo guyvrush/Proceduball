@@ -85,6 +85,7 @@ class MenuScene extends Phaser.Scene {
     const pw = bt.width + 22, ph = bt.height + 8;
     bg.fillStyle(CFG.BETA ? 0xff8c1e : 0x3bc8f0, 1).fillRoundedRect(bx - pw + 11, by - ph + 4, pw, ph, 8);
     bg.lineStyle(3, 0x000000, 1).strokeRoundedRect(bx - pw + 11, by - ph + 4, pw, ph, 8);
+    this.badge = { bt, bg, bx, by };
     fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText(tag + ' v' + j.version)).catch(() => {});
 
     Music.play(this, 'music_menu');
@@ -169,6 +170,13 @@ class MenuScene extends Phaser.Scene {
     this.cameras.main.setScroll(-CFG.OX + shift, -CFG.OY);
     this.bgMain.x = CFG.W / 2 + shift - this.bgW * t;
     this.bgCoop.x = this.bgMain.x + this.bgW;
+    // en el coop el logo (con su etiqueta) mas pequeno y algo mas abajo, para que el gancho
+    // no pise la pistola del prota
+    const sc = 1 - 0.32 * t, dy = 68 * t, px = this.logoImg.x, py = 18;
+    this.logoImg.setScale(sc).setY(py + dy);
+    const b = this.badge;
+    b.bt.setScale(sc).setPosition(px + (b.bx - px) * sc, py + (b.by - py) * sc + dy);
+    b.bg.setScale(sc).setPosition(px * (1 - sc), py * (1 - sc) + dy);
   }
 
   activate(dir) {
