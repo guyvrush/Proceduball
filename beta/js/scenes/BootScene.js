@@ -28,10 +28,11 @@ class BootScene extends Phaser.Scene {
     const t = this.add.text(CFG.W / 2 + CFG.OX, CFG.H / 2 + CFG.OY, 'CARGANDO...', {
       fontFamily: 'Consolas, "Courier New", monospace', fontSize: '22px', color: '#9aa4b2',
     }).setOrigin(0.5);
+    const v = window.BUILD ? '?v=' + window.BUILD : '';
     this.load.on('progress', (v) => t.setText('CARGANDO... ' + Math.round(v * 100) + '%'));
-    for (const k of SPRITES) this.load.image(k, 'assets/sprites/' + k + '.png');
-    for (const k of ['music_menu', 'music_level', 'music_boss', 'sfx_radio']) this.load.audio(k, 'assets/audio/' + k + '.mp3');
-    for (const k of ['sfx_shot', 'sfx_pop', 'sfx_fire', 'sfx_move', 'sfx_accept', 'sfx_start', 'sfx_hurt', 'sfx_heart', 'sfx_dash', 'sfx_slash']) this.load.audio(k, 'assets/audio/' + k + '.wav');
+    for (const k of SPRITES) this.load.image(k, 'assets/sprites/' + k + '.png' + v);
+    for (const k of ['music_menu', 'music_level', 'music_boss', 'sfx_radio']) this.load.audio(k, 'assets/audio/' + k + '.mp3' + v);
+    for (const k of ['sfx_shot', 'sfx_pop', 'sfx_fire', 'sfx_move', 'sfx_accept', 'sfx_start', 'sfx_hurt', 'sfx_heart', 'sfx_dash', 'sfx_slash']) this.load.audio(k, 'assets/audio/' + k + '.wav' + v);
   }
 
   create() {

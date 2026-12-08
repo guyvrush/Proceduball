@@ -2,6 +2,9 @@
 // La beta guarda sus opciones y records aparte (prefijo 'beta:'), para que probar cosas
 // no toque la partida de la version oficial aunque compartan navegador.
 window.CHANNEL = 'beta';
+// Version publicada: se anade a las URL de los recursos para que al actualizar no se usen
+// imagenes o codigo viejos guardados en la cache del navegador.
+window.BUILD = '1.7.8';
 (function () {
   if (window.CHANNEL !== 'beta') return;
   const ls = window.localStorage;
