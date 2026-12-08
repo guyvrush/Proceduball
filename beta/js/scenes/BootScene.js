@@ -12,6 +12,11 @@ const SPRITES = [
 for (let k = 0; k < 6; k++) SPRITES.push('aim' + k, 'tor' + k);
 for (let i = 0; i < 8; i++) SPRITES.push('legs' + i);
 SPRITES.push('torw');
+// personajes extra: mismas poses que el prota con el prefijo del personaje (jedi_idle0...)
+const CHAR_KEYS = ['idle0', 'breath1', 'breath2', 'jump', 'land', 'hurt', 'burn', 'win', 'dead', 'face', 'face_hurt', 'torw', 'back0', 'back1',
+  ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => 'legs' + i), ...[0, 1, 2, 3, 4, 5].flatMap((i) => ['tor' + i, 'aim' + i]),
+  ...[0, 1, 2, 3].flatMap((i) => ['slash' + i, 'dslash' + i]), ...[0, 1, 2, 3, 4].map((i) => 'dash' + i), ...[...Array(12).keys()].map((i) => 'combo' + i)];
+for (const ch of Object.keys(CFG.CHARS)) if (ch !== 'hero') for (const k of CHAR_KEYS) SPRITES.push(ch + '_' + k);
 for (const row of ['f']) for (let v = 0; v < 5; v++) for (const p of ['sit', 'lean', 'arms', 'fist']) SPRITES.push('w' + row + v + '_' + p);
 
 class BootScene extends Phaser.Scene {

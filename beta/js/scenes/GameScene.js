@@ -28,14 +28,28 @@ class GameScene extends Phaser.Scene {
   makePlayer(i, d) {
     const p = { x: CFG.W / 2, inv: 0, hurt: 0, face: 1, poseT: 0, walkDist: 0, moving: false, aimIdx: null, shotIdx: null,
       h: 0, vy: 0, vx: 0, air: false, land: 0, flashT: 0, flashX: 0, flashY: 0, dashT: -1, dashCd: 0, dashDir: 1, slashT: 0, slashCd: 0, fistT: 0, fistCd: 0, comboT: 0, fistStep: 0, fistEl: 0, comboNext: 0, fistDir: 1,
-      idx: i, cpu: d.type === 'cpu', shot: null, hearts: CFG.LIVES, continues: CFG.CONTINUES, score: 0, downT: 0, out: false,
+      idx: i, cpu: d.type === 'cpu', char: CFG.CHARS[d.char] ? d.char : 'hero', shot: null, hearts: CFG.LIVES, continues: CFG.CONTINUES, score: 0, downT: 0, out: false,
       color: CFG.PLAYER_COLORS[i], tint: CFG.PLAYER_TINTS[i], slashHits: new Set(), fistHits: new Set(), c: null };
     // Al andar el jugador son dos capas: piernas (ciclo de pasos) y torso
     // (apuntando o no). Quieto, saltando, etc. es un unico sprite.
     p.legsSpr = this.add.image(0, 0, 'legs0').setOrigin(0.5, 1).setDepth(5 - i * 0.02).setVisible(false);
     p.playerSpr = this.add.image(0, 0, 'idle0').setOrigin(0.5, 1).setDepth(5.5 - i * 0.02);
+    // tinte solo si otro jugador anterior lleva el mismo personaje
+    if (!this.pdefs.slice(0, i).some((o) => (o.char || 'hero') === p.char)) p.tint = null;
     if (p.tint) { p.legsSpr.setTint(p.tint); p.playerSpr.setTint(p.tint); }
     return p;
+  }
+
+  // textura del personaje del jugador en curso (el prota usa los nombres sin prefijo)
+  ck(key, p) {
+    const c = (p || this.player).char;
+    if (c === 'hero') return key;
+    const k = c + '_' + key;
+    return this.textures.exists(k) ? k : key;
+  }
+
+  pmeta(key) {
+    return SPRITE_META[this.ck(key)] || SPRITE_META[key];
   }
 
   activePlayers() { return this.players.filter((p) => !p.out && !(p.downT > 0)); }
@@ -78,7 +92,7 @@ class GameScene extends Phaser.Scene {
     const left = i % 2 === 0, k = Math.floor(i / 2);
     const x0 = (left ? 6 + k * (bw + 16) : CFG.W - 6 - bw - k * (bw + 16)) + CFG.OX;
     const hud = { x0, fs };
-    hud.face = this.add.image(x0, 2, 'face').setOrigin(0, 0).setScale(fs).setDepth(9).setScrollFactor(0);
+    hud.face = this.add.image(x0, 2, this.ck('face', p)).setOrigin(0, 0).setScale(fs).setDepth(9).setScrollFactor(0);
     if (p.tint) hud.face.setTint(p.tint);
     hud.cont = this.add.text(x0 + fw + 2, n > 1 ? 4 : 10, '', { ...font, fontSize: n > 1 ? '22px' : '26px' }).setDepth(9).setScrollFactor(0);
     hud.hearts = [];
@@ -99,7 +113,7 @@ class GameScene extends Phaser.Scene {
       h.cont.setText('×' + Math.max(p.continues, 0));
       h.hearts.forEach((hrt, i) => hrt.setTexture(i < p.hearts && !p.out ? 'heart' : 'heart_empty'));
       const sad = p.hurt > 0 || p.downT > 0 || p.out || (this.players.length === 1 && (this.state === 'down' || this.state === 'over'));
-      h.face.setTexture(sad ? 'face_hurt' : 'face').setAlpha(p.out ? 0.45 : 1);
+      h.face.setTexture(this.ck(sad ? 'face_hurt' : 'face', p)).setAlpha(p.out ? 0.45 : 1);
       if (h.score) h.score.setText(String(p.score).padStart(6, '0'));
     }
   }
@@ -812,7 +826,7 @@ class GameScene extends Phaser.Scene {
 
   // Altura en pantalla de la cadera cuando anda (donde se apoya el torso)
   hipY() {
-    return CFG.FLOOR + 1 - this.player.h - SPRITE_META[this.legsKey()].hip + CFG.TORSO_OVERLAP;
+    return CFG.FLOOR + 1 - this.player.h - this.pmeta(this.legsKey()).hip + CFG.TORSO_OVERLAP;
   }
 
   shoot(idx) {
@@ -820,11 +834,11 @@ class GameScene extends Phaser.Scene {
     const VERT = AIM_ANGLES.length - 1;
     let x0, y0;
     if (p.moving) {
-      const m = SPRITE_META[this.torsoKey(idx)].muzzle;
+      const m = this.pmeta(this.torsoKey(idx)).muzzle;
       x0 = p.x + m[0] * p.face;
       y0 = this.hipY() + m[1];
     } else {
-      const m = (SPRITE_META[this.aimKey(idx, true)] || {}).muzzle || [0, -60];
+      const m = (this.pmeta(this.aimKey(idx, true)) || {}).muzzle || [0, -60];
       x0 = p.x + m[0] * (idx === VERT ? 1 : p.face);
       y0 = CFG.FLOOR + 1 - p.h + m[1];
     }
@@ -2540,7 +2554,7 @@ class GameScene extends Phaser.Scene {
       this.player = pq;
       const gone = pq.downT > 0 || (pq.out && this.state !== 'over');
       pq.playerSpr.setVisible(!gone);
-      if (pq.hud.tag) pq.hud.tag.setVisible(!gone).setPosition(Math.round(pq.x), CFG.FLOOR + 14 + (pq.idx % 2) * 18);
+      if (pq.hud.tag) pq.hud.tag.setVisible(!gone).setPosition(Math.round(Phaser.Math.Clamp(pq.x, 40 - CFG.OX, CFG.W - 40 + CFG.OX)), CFG.FLOOR + 14 + (pq.idx % 2) * 18);
       if (gone) { pq.legsSpr.setVisible(false); continue; }
     this.drawPlayer(time);
       // estela del navajazo: un arco blanco delante del jugador
@@ -2552,7 +2566,7 @@ class GameScene extends Phaser.Scene {
           const cx = pl.x + pl.slashDir * 8, cy = CFG.FLOOR - pl.h - 32;
           const a0 = -1.3 + 2.6 * Math.max(0, t - 0.3), a1 = -1.3 + 2.6 * Math.min(1, t * 1.5);
           if (a1 > a0) {
-            fx.lineStyle(5, 0xffffff, 0.85 * (1 - t));
+            fx.lineStyle(5, CFG.CHARS[pl.char].trail, 0.85 * (1 - t));
             fx.beginPath();
             for (let k = 0; k <= 8; k++) {
               const a = a0 + (a1 - a0) * (k / 8);
@@ -2620,6 +2634,7 @@ class GameScene extends Phaser.Scene {
 
   // Coloca un sprite con su punto de apoyo (SPRITE_META) en (x, y)
   placeSprite(spr, key, x, y, flip, anchorBase) {
+    if (spr === this.playerSpr || spr === this.legsSpr) key = this.ck(key);
     const meta = SPRITE_META[key] || {};
     spr.setTexture(key).setFlipX(flip);
     const w = spr.width, h = spr.height;

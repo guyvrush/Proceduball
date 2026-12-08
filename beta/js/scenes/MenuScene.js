@@ -85,7 +85,7 @@ class MenuScene extends Phaser.Scene {
 
   // Aceptar la opcion seleccionada
   pick() {
-    const startsGame = (this.page === 'players' && this.sel === 0) || (this.page === 'mate' && this.sel < 2);
+    const startsGame = (this.page === 'players' && this.sel === 0 && !CFG.BETA) || (this.page === 'char' && this.sel < Object.keys(CFG.CHARS).length);
     if (!startsGame) Sfx.play(this, 'sfx_accept');
     this.activate(0);
   }
@@ -105,6 +105,7 @@ class MenuScene extends Phaser.Scene {
     if (this.page === 'players') return ['1 PLAYER', CFG.BETA ? '2 PLAYER' : '2 PLAYER (BLOQUEADO)', 'VOLVER'];
     if (this.page === 'two') return ['COOPERATIVO', 'VERSUS (PRÓXIMAMENTE)', 'VOLVER'];
     if (this.page === 'mate') return ['COMPAÑERO: OTRO MANDO', 'COMPAÑERO: CPU', 'VOLVER'];
+    if (this.page === 'char') return [...Object.values(CFG.CHARS).map((c) => (this.pending && this.pending.players.length > 1 ? 'P1: ' : '') + c.name), 'VOLVER'];
     const label = {
       0: () => 'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
       1: () => 'FORMATO: ' + { auto: 'AUTO', '16:9': '16:9', '16:10': '16:10 (DECK)' }[CFG.ASPECT],
@@ -150,7 +151,11 @@ class MenuScene extends Phaser.Scene {
     }
     if (this.page === 'players') {
       if (dir) return;
-      if (this.sel === 0) this.startGame({ level: this.startAt() });
+      if (this.sel === 0) {
+        // en la beta se elige personaje antes de empezar
+        if (CFG.BETA) { this.pending = { level: this.startAt(), players: [{ type: 'human' }] }; this.charBack = 'players'; this.go('char'); }
+        else this.startGame({ level: this.startAt() });
+      }
       else if (this.sel === 1) { if (CFG.BETA) this.go('two'); else Toast.show('2 PLAYER: próximamente', 1800); }
       else this.go('main');
       return;
@@ -165,8 +170,21 @@ class MenuScene extends Phaser.Scene {
     if (this.page === 'mate') {
       if (dir) return;
       if (this.sel === 0 && Controls._pads().length < (Touch.enabled ? 1 : 1)) { Toast.show('Conecta un mando para el P2', 2000); return; }
-      if (this.sel < 2) this.startGame({ level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: this.sel === 0 ? 'human' : 'cpu' }] });
-      else this.go('two');
+      if (this.sel < 2) {
+        this.pending = { level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: this.sel === 0 ? 'human' : 'cpu' }] };
+        this.charBack = 'mate'; this.go('char');
+      } else this.go('two');
+      return;
+    }
+    if (this.page === 'char') {
+      if (dir) return;
+      const ids = Object.keys(CFG.CHARS);
+      if (this.sel < ids.length) {
+        // el P1 elige; los demas llevan el otro personaje (o el mismo con otro color si no hay mas)
+        const mine = ids[this.sel], rest = ids.filter((k) => k !== mine);
+        this.pending.players.forEach((pl, i) => { pl.char = i === 0 ? mine : (rest[(i - 1) % rest.length] || mine); });
+        this.startGame(this.pending);
+      } else this.go(this.charBack || 'players');
       return;
     }
     // opciones (en el movil la lista es mas corta: se traduce a la posicion de la lista completa)
@@ -225,7 +243,7 @@ class MenuScene extends Phaser.Scene {
     if (c.navDown) { this.sel = (this.sel + 1) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
     if (this.page === 'options' && (c.navLeft || c.navRight) && [0, 1].includes(this.optIds()[this.sel])) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.confirm) this.pick();
-    if (c.back && this.page !== 'main') { this.go({ two: 'players', mate: 'two' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
+    if (c.back && this.page !== 'main') { this.go({ two: 'players', mate: 'two', char: this.charBack || 'players' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
 
     // la opcion elegida parpadea
     const on = Math.floor(time / 260) % 2 === 0;
