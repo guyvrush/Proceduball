@@ -51,6 +51,8 @@ class MenuScene extends Phaser.Scene {
       });
       this.itemTexts.push(t);
     }
+    // nota pequena bajo una opcion (p. ej. "pulsa un boton en el mando" en 2 JUGADORES)
+    this.itemHint = this.add.text(RX, 0, '', { ...font, fontSize: '14px', color: '#c4ccd8', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
     this.sel = this.reopen ? 1 : 0;
 
     this.help = this.add.text(RX, 456, Touch.enabled
@@ -102,9 +104,8 @@ class MenuScene extends Phaser.Scene {
       if (Touch.enabled) return this.optIds().length > 1 ? ['EMPEZAR', 'OPCIONES'] : ['EMPEZAR'];
       return ['EMPEZAR', 'OPCIONES', 'SALIR'];
     }
-    if (this.page === 'players') return ['1 PLAYER', CFG.BETA ? '2 PLAYER' : '2 PLAYER (BLOQUEADO)', 'VOLVER'];
-    if (this.page === 'two') return ['COOPERATIVO', 'VERSUS (PRÓXIMAMENTE)', 'VOLVER'];
-    if (this.page === 'mate') return ['COMPAÑERO: OTRO MANDO', 'COMPAÑERO: CPU', 'VOLVER'];
+    if (this.page === 'players') return ['SINGLE PLAYER', CFG.BETA ? 'COOP' : 'COOP (BLOQUEADO)', 'VOLVER'];
+    if (this.page === 'mate') return ['1 JUGADOR + CPU', '2 JUGADORES', 'VOLVER'];
     if (this.page === 'char') return [...Object.values(CFG.CHARS).map((c) => (this.pending && this.pending.players.length > 1 ? 'P1: ' : '') + c.name), 'VOLVER'];
     const label = {
       0: () => 'PANTALLA: ' + (this.isFull() ? 'COMPLETA' : 'VENTANA'),
@@ -127,12 +128,14 @@ class MenuScene extends Phaser.Scene {
     const list = this.items();
     this.sel = Phaser.Math.Clamp(this.sel, 0, list.length - 1);
     this.itemTexts.forEach((t, i) => {
-      const locked = (this.page === 'players' && i === 1 && !CFG.BETA) || (this.page === 'two' && i === 1);
+      const locked = this.page === 'players' && i === 1 && !CFG.BETA;
       t.setText(list[i] ? (i === this.sel ? '▶ ' + list[i] + ' ◀' : list[i]) : '');
       t.setColor(locked ? '#7a7f8c' : i === this.sel ? '#ffd23f' : '#ffffff');
       t.setFontSize(this.page === 'main' ? 28 : 22);
-      t.setY(this.page === 'options' ? 296 + i * 34 : 300 + i * 40);
+      t.setY(this.page === 'options' ? 296 + i * 34 : this.page === 'mate' ? 296 + i * 48 : 300 + i * 40);
     });
+    const hint = this.page === 'mate' && !Touch.enabled;
+    this.itemHint.setText(hint ? 'pulsa un botón en el mando' : '').setY(296 + 48 + 24);
   }
 
   go(page) {
@@ -156,24 +159,17 @@ class MenuScene extends Phaser.Scene {
         if (CFG.BETA) { this.pending = { level: this.startAt(), players: [{ type: 'human' }] }; this.charBack = 'players'; this.go('char'); }
         else this.startGame({ level: this.startAt() });
       }
-      else if (this.sel === 1) { if (CFG.BETA) this.go('two'); else Toast.show('2 PLAYER: próximamente', 1800); }
+      else if (this.sel === 1) { if (CFG.BETA) this.go('mate'); else Toast.show('COOP: próximamente', 1800); }
       else this.go('main');
-      return;
-    }
-    if (this.page === 'two') {
-      if (dir) return;
-      if (this.sel === 0) this.go('mate');
-      else if (this.sel === 1) Toast.show('VERSUS: próximamente', 1800);
-      else this.go('players');
       return;
     }
     if (this.page === 'mate') {
       if (dir) return;
-      if (this.sel === 0 && Controls._pads().length < (Touch.enabled ? 1 : 1)) { Toast.show('Conecta un mando para el P2', 2000); return; }
+      if (this.sel === 1 && Controls._pads().length < 1) { Toast.show('Conecta un mando y pulsa un botón para el P2', 2200); return; }
       if (this.sel < 2) {
-        this.pending = { level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: this.sel === 0 ? 'human' : 'cpu' }] };
+        this.pending = { level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: this.sel === 0 ? 'cpu' : 'human' }] };
         this.charBack = 'mate'; this.go('char');
-      } else this.go('two');
+      } else this.go('players');
       return;
     }
     if (this.page === 'char') {
@@ -243,7 +239,7 @@ class MenuScene extends Phaser.Scene {
     if (c.navDown) { this.sel = (this.sel + 1) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
     if (this.page === 'options' && (c.navLeft || c.navRight) && [0, 1].includes(this.optIds()[this.sel])) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.confirm) this.pick();
-    if (c.back && this.page !== 'main') { this.go({ two: 'players', mate: 'two', char: this.charBack || 'players' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
+    if (c.back && this.page !== 'main') { this.go({ mate: 'players', char: this.charBack || 'players' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
 
     // la opcion elegida parpadea
     const on = Math.floor(time / 260) % 2 === 0;
