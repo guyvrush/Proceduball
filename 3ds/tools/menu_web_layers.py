@@ -27,8 +27,12 @@ ramp = np.clip((1412 - np.arange(SW)) / (1412 - 1350), 0, 1)
 hero[:300, :, 3] = (hero[:300, :, 3] * ramp[None, :]).astype(np.uint8)
 out = {'hero': layer(hero, 'menu_w_hero')}
 coop = key(os.path.join(ART, 'menu_coop_key.png'))
+left = coop.copy(); left[:, 900:, 3] = 0               # el prota tal como sale en el coop
+out['prota2'] = layer(left, 'menu_w_prota2')
 coop[:, :900, 3] = 0                                   # solo IT (mitad derecha)
 out['it'] = layer(coop, 'menu_w_it')
+# como pasar del prota del menu al del coop (en coordenadas 1280x720): p' = s * p + T
+out['morph'] = {'s': 730 / 761, 'tx': round(-66 * F, 1), 'ty': round(40 * F, 1)}
 
 # bolas: mismas que en la 3DS, al tamano final
 sheet = key(os.path.join(ART, 'menu_balls_key.png'))
