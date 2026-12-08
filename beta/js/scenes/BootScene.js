@@ -7,11 +7,13 @@ const SPRITES = [
   'flame0', 'flame1', 'flame2', 'flame3',
   'fireL0', 'fireL1', 'fireL2', 'fireS0', 'fireS1', 'fireS2',
   'breath1', 'breath2', 'bg_act1', 'bg_act2', 'bg_act2_front', 'bg_act3', 'ground_act3', 'bg_act3_hell', 'ground_act3_hell', 'ground', 'face', 'face_hurt', 'heart', 'heart_empty',
-  'ball0', 'ball1', 'ball2', 'ball3', 'boss_rage', 'burn', 'menu_bg', 'menu_bg_coop', 'logo',
+  'ball0', 'ball1', 'ball2', 'ball3', 'boss_rage', 'burn', 'menu_bg', 'logo',
 ];
 for (let k = 0; k < 6; k++) SPRITES.push('aim' + k, 'tor' + k);
 for (let i = 0; i < 8; i++) SPRITES.push('legs' + i);
 SPRITES.push('torw');
+// capas del fondo del menu (cielo, prota, IT y bolas sueltas)
+SPRITES.push('menu_w_sky', 'menu_w_hero', 'menu_w_it', ...MENU_LAYERS.balls.map((b) => b.k));
 // personajes extra: mismas poses que el prota con el prefijo del personaje (jedi_idle0...)
 const CHAR_KEYS = ['idle0', 'breath1', 'breath2', 'jump', 'land', 'hurt', 'burn', 'win', 'dead', 'face', 'face_hurt', 'torw', 'back0', 'back1',
   ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => 'legs' + i), ...[0, 1, 2, 3, 4, 5].flatMap((i) => ['tor' + i, 'aim' + i]),

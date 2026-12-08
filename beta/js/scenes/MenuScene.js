@@ -25,20 +25,32 @@ class MenuScene extends Phaser.Scene {
     // en 16:10 la camara se desplaza OY y el fondo se escala para cubrir la franja extra
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);
     // la ilustracion del menu es de alta resolucion: se suaviza al escalar (no pixel art duro)
-    const mt = this.textures.get('menu_bg');
-    mt.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    const mi = mt.getSourceImage();
-    const bsc = Math.max((CFG.H + 2 * CFG.OY) / mi.height, (CFG.W + 2 * CFG.OX) / mi.width);
-    this.bgMain = this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(bsc);
-    // fondo del coop (prota e IT saltando): al entrar en COOP todo se desliza hacia el y el
-    // logo y las opciones pasan al centro, entre los dos
-    this.bgW = mi.width * bsc;
+    // Fondo por capas, como en la 3DS: cielo, bolas pequenas y medianas, prota, IT (solo en
+    // el coop: entra deslizandose por la derecha) y bolas grandes delante. Las bolas flotan.
+    const bsc = Math.max((CFG.H + 2 * CFG.OY) / 720, (CFG.W + 2 * CFG.OX) / 1280);
+    this.bsc = bsc;
+    const lin = (k) => { this.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR); return k; };
+    const at = (fx, fy) => [CFG.W / 2 + (fx - 640) * bsc, CFG.H / 2 + (fy - 360) * bsc];
+    this.bgLayers = [];
+    const put = (k, fx, fy, ox, oy) => {
+      const [x, y] = at(fx, fy);
+      const im = this.add.image(x, y, lin(k)).setOrigin(ox, oy).setScale(bsc);
+      im.baseX = x; im.baseY = y;
+      this.bgLayers.push(im);
+      return im;
+    };
+    put('menu_w_sky', 0, 0, 0, 0);
+    const ball = (b, i) => { const im = put(b.k, b.x, b.y, 0.5, 0.5); im.fl = { i, amp: (b.d < 0 ? 12 : b.d < 4 ? 9 : 6) * bsc, sp: 0.9 + (i % 4) * 0.17 }; };
+    MENU_LAYERS.balls.forEach((b, i) => { if (b.d >= 3) ball(b, i); });
+    put('menu_w_hero', MENU_LAYERS.hero[0], MENU_LAYERS.hero[1], 0, 0);
+    this.itLayer = put('menu_w_it', MENU_LAYERS.it[0], MENU_LAYERS.it[1], 0, 0);
+    MENU_LAYERS.balls.forEach((b, i) => { if (b.d < 0) ball(b, i); });
+    // IT empieza fuera de la pantalla por la derecha; coopT lo trae (y lo saca al volver)
+    this.itOut = (CFG.W + CFG.OX) - this.itLayer.baseX + 20;
     this.coopT = 0;
     this.RX = RX;
-    if (this.textures.exists('menu_bg_coop')) {
-      this.textures.get('menu_bg_coop').setFilter(Phaser.Textures.FilterMode.LINEAR);
-      this.bgCoop = this.add.image(CFG.W / 2 + this.bgW, CFG.H / 2, 'menu_bg_coop').setScale(bsc);
-    }
+    this.bgCoop = true;
+    this.placeCoop();
     this.logoImg = this.add.image(RX, 18, 'logo').setOrigin(0.5, 0);
 
     // panel semitransparente detras de las opciones para que se lean
@@ -168,10 +180,13 @@ class MenuScene extends Phaser.Scene {
   placeCoop() {
     const t = this.coopT, shift = (this.RX - CFG.W / 2) * t;
     this.cameras.main.setScroll(-CFG.OX + shift, -CFG.OY);
-    this.bgMain.x = CFG.W / 2 + shift - this.bgW * t;
-    this.bgCoop.x = this.bgMain.x + this.bgW;
+    // el fondo se queda quieto en pantalla (compensa el desplazamiento de la camara)
+    this.bgShift = shift;
+    for (const im of this.bgLayers) im.x = im.baseX + shift;
+    this.itLayer.x = this.itLayer.baseX + shift + this.itOut * (1 - t);
     // en el coop el logo (con su etiqueta) mas pequeno y algo mas abajo, para que el gancho
     // no pise la pistola del prota
+    if (!this.badge) return;
     const sc = 1 - 0.32 * t, dy = 68 * t, px = this.logoImg.x, py = 18;
     this.logoImg.setScale(sc).setY(py + dy);
     const b = this.badge;
@@ -273,6 +288,16 @@ class MenuScene extends Phaser.Scene {
   }
 
   update(time) {
+    // bolas del fondo flotando suavemente, cada una a su ritmo
+    if (this.bgLayers) {
+      const t = time / 1000;
+      for (const im of this.bgLayers) {
+        if (!im.fl) continue;
+        const f = im.fl;
+        im.x = im.baseX + this.bgShift + Math.sin(t * f.sp * 0.7 + f.i * 1.7) * f.amp * 0.5;
+        im.y = im.baseY + Math.sin(t * f.sp + f.i * 2.3) * f.amp;
+      }
+    }
     const c = Controls.poll();
     WindowSize.handle(this, c);
 
