@@ -188,7 +188,10 @@ class MenuScene extends Phaser.Scene {
     // el fondo se queda quieto en pantalla (compensa el desplazamiento de la camara)
     this.bgShift = shift;
     for (const im of this.bgLayers) im.x = im.baseX + shift;
-    this.itLayer.x = this.itLayer.baseX + shift + this.itOut * (1 - t) + (MENU_LAYERS.morph.itx || 0) * this.bsc * t;
+    const Mi = MENU_LAYERS.morph;
+    this.itLayer.setScale(this.bsc * (Mi.its || 1));
+    this.itLayer.x = this.itLayer.baseX + shift + this.itOut * (1 - t) + (Mi.itx || 0) * this.bsc;
+    this.itLayer.y = this.itLayer.baseY + (Mi.ity || 0) * this.bsc;
     // A(t): p -> st * p + Tt, de la pose del menu (t = 0) a la del coop (t = 1)
     const M = MENU_LAYERS.morph, st = 1 + (M.s - 1) * t, tx = M.tx * t, ty = M.ty * t, bs = this.bsc;
     const place = (im, fx, fy, sc) => {
