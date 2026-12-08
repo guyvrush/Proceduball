@@ -37,7 +37,7 @@ out['prota2'] = layer(left, 'menu_w_prota2')
 coop[:, :900, 3] = 0                                   # solo IT (mitad derecha)
 out['it'] = layer(coop, 'menu_w_it')
 # como pasar del prota del menu al del coop (en coordenadas 1280x720): p' = s * p + T
-out['morph'] = {'s': 0.80, 'tx': -75, 'ty': 95, 'its': 0.87, 'itx': 18, 'ity': 0}   # prota e IT del mismo tamano y a la misma distancia del centro
+out['morph'] = {'s': 0.86, 'tx': -68, 'ty': 50, 'its': 0.90, 'itx': 76, 'ity': 0}   # prota e IT del mismo tamano y a la misma distancia del centro
 
 # bolas: mismas que en la 3DS, al tamano final
 sheet = key(os.path.join(ART, 'menu_balls_key.png'))
