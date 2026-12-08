@@ -26,13 +26,18 @@ hero = key(os.path.join(ART, 'menu_hero_key.png'))
 ramp = np.clip((1412 - np.arange(SW)) / (1412 - 1350), 0, 1)
 hero[:300, :, 3] = (hero[:300, :, 3] * ramp[None, :]).astype(np.uint8)
 out = {'hero': layer(hero, 'menu_w_hero')}
+# el mismo prota sin la cuerda del gancho (para el coop): se corta justo tras la boca del canon
+short = hero.copy()
+ramp2 = np.clip((925 - np.arange(SW)) / (925 - 905), 0, 1)
+short[:, :, 3] = (short[:, :, 3] * ramp2[None, :]).astype(np.uint8)
+out['hero2'] = layer(short, 'menu_w_hero2')
 coop = key(os.path.join(ART, 'menu_coop_key.png'))
 left = coop.copy(); left[:, 900:, 3] = 0               # el prota tal como sale en el coop
 out['prota2'] = layer(left, 'menu_w_prota2')
 coop[:, :900, 3] = 0                                   # solo IT (mitad derecha)
 out['it'] = layer(coop, 'menu_w_it')
 # como pasar del prota del menu al del coop (en coordenadas 1280x720): p' = s * p + T
-out['morph'] = {'s': 730 / 761, 'tx': round(-66 * F, 1), 'ty': round(40 * F, 1)}
+out['morph'] = {'s': 0.82, 'tx': -110, 'ty': 85}   # el canon queda a la izquierda del logo
 
 # bolas: mismas que en la 3DS, al tamano final
 sheet = key(os.path.join(ART, 'menu_balls_key.png'))
