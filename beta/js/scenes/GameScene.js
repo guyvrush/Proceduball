@@ -171,6 +171,15 @@ class GameScene extends Phaser.Scene {
     this.hudLevel = this.add.text(CFG.W / 2 + CFG.OX, 40, '', { ...font, fontSize: '15px', color: '#c4ccd8', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
     this.hudBoss = this.add.text(CFG.W / 2 + CFG.OX, 54, '', { ...font, fontSize: '13px', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10).setScrollFactor(0);
     this.banner = this.add.text(CFG.W / 2, CFG.H / 2 - 30, '', { ...font, fontSize: '54px', fontStyle: 'bold', align: 'center', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(10);
+    // menu de pausa: seguir, volumen de musica y de efectos, salir
+    this.pauseTexts = [0, 1, 2, 3].map((i) => {
+      const t = this.add.text(CFG.W / 2, CFG.H / 2 + 22 + i * 38, '', { ...font, fontSize: '24px', fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(41).setVisible(false);
+      t.setInteractive().on('pointerdown', () => { if (!this.paused) return; this.pauseSel = i; this.pausePick(0); });
+      return t;
+    });
+    this.pauseSel = 0;
+    // velo oscuro detras del menu de pausa, por encima de todo lo demas
+    this.pauseDim = this.add.rectangle(CFG.W / 2, CFG.H / 2, CFG.W + 2 * CFG.OX + 40, CFG.H + 2 * CFG.OY + 40, 0x000000, 0.55).setDepth(40).setVisible(false);
     this.subBanner = this.add.text(CFG.W / 2, CFG.H / 2 + 40, '', { ...font, fontSize: '20px', color: '#c4ccd8', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
 
     this.startLevel();
@@ -449,6 +458,36 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  setPaused(on) {
+    this.paused = on;
+    for (const o of this.traps) if (o.snd) { if (on) o.snd.pause(); else o.snd.resume(); }   // el radiocasete tambien se pausa
+    Touch.setPaused(on);
+    this.pauseSel = 0;
+    this.pauseTexts.forEach((t) => t.setVisible(on));
+    this.pauseDim.setVisible(on);
+    if (on) { this.showBanner('PAUSA', ''); this.banner.setY(CFG.H / 2 - 70).setDepth(41); this.refreshPause(); }
+    else { this.showBanner('', ''); this.banner.setY(CFG.H / 2 - 30).setDepth(10); }
+  }
+
+  refreshPause() {
+    const items = ['SEGUIR', 'MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'SALIR AL MENÚ'];
+    this.pauseTexts.forEach((t, i) => {
+      const sel = i === this.pauseSel;
+      const arrows = (i === 1 || i === 2) && !Touch.enabled ? ['◀ ', ' ▶'] : ['▶ ', ' ◀'];
+      t.setText(sel ? arrows[0] + items[i] + arrows[1] : items[i]).setColor(sel ? '#ffd23f' : '#ffffff');
+    });
+  }
+
+  // dir: -1 / 1 baja o sube el volumen; 0 = aceptar (en los volumenes, +10 dando la vuelta)
+  pausePick(dir) {
+    const i = this.pauseSel;
+    if (i === 0) { if (!dir) this.setPaused(false); return; }
+    if (i === 3) { if (!dir) this.scene.start('Menu'); return; }
+    Volume.step(i === 1 ? 'music' : 'sfx', dir);
+    Sfx.play(this, 'sfx_move', 0.9);
+    this.refreshPause();
+  }
+
   showBanner(text, sub, seconds) {
     this.banner.setText(text);
     this.subBanner.setText(sub || '');
@@ -526,12 +565,14 @@ class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (c.pause) {
-      this.paused = !this.paused;
-      for (const o of this.traps) if (o.snd) { if (this.paused) o.snd.pause(); else o.snd.resume(); }   // el radiocasete tambien se pausa
-      Touch.setPaused(this.paused);
-      if (this.paused) this.showBanner('PAUSA', Touch.enabled ? 'Pausa otra vez para seguir  ·  casa: salir al menú' : 'Start / P para seguir  ·  Y / ESC: salir al menú');
-      else this.showBanner('', '');
+    if (c.pause) this.setPaused(!this.paused);
+    else if (this.paused) {
+      const n = this.pauseTexts.length;
+      if (c.navUp) { this.pauseSel = (this.pauseSel + n - 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+      if (c.navDown) { this.pauseSel = (this.pauseSel + 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+      if ((c.navLeft || c.navRight) && (this.pauseSel === 1 || this.pauseSel === 2)) this.pausePick(c.navLeft ? -1 : 1);
+      else if (c.confirm) this.pausePick(0);
+      if (this.scene.isActive() === false) return;
     }
     if (this.paused) { this.draw(time); return; }
 
@@ -607,7 +648,7 @@ class GameScene extends Phaser.Scene {
       p.slashDir = p.face;
       p.slashHits = new Set();
       p.poseT = 0;
-      Sfx.play(this, CFG.CHARS[p.char].sfxSlash || 'sfx_slash', 0.8);
+      Sfx.play(this, CFG.CHARS[p.char].sfxSlash || 'sfx_slash', 0.8 * (CFG.CHARS[p.char].sfxSlashVol || 1));
     }
 
     // Punetazos y patadas (desde el acto 3): combo derecha, izquierda, derecha y patada
@@ -656,7 +697,7 @@ class GameScene extends Phaser.Scene {
         p.dashSlashT = 0;
         p.slashDir = p.dashDir;
         p.slashHits = new Set();
-        Sfx.play(this, CFG.CHARS[p.char].sfxDashSlash || 'sfx_slash', 0.8);
+        Sfx.play(this, CFG.CHARS[p.char].sfxDashSlash || 'sfx_slash', 0.8 * (CFG.CHARS[p.char].sfxSlashVol || 1));
       }
       if (p.dashSlash) p.dashSlashT += dt;
       if (f < 0) {
@@ -1793,10 +1834,10 @@ class GameScene extends Phaser.Scene {
             // al caer se pone a sonar (la musica baja mientras tanto)
             if (!o.played) {
               o.played = true;
-              o.snd = this.sound.add('sfx_radio', { volume: CFG.SFX_VOLUME });
+              o.snd = this.sound.add('sfx_radio', { volume: Volume.sfxLevel() });
               o.snd.play();
               o.playT = 0;
-              if (Music.current) Music.current.setVolume(CFG.MUSIC_VOLUME * C.DUCK);
+              if (Music.current) Music.current.setVolume(Volume.musicLevel() * C.DUCK);
             }
             o.playT += dt;
             if (o.playT >= C.PLAY) this.stopRadio(o);   // se acaba la cancion: la musica vuelve
@@ -1908,7 +1949,7 @@ class GameScene extends Phaser.Scene {
   stopRadio(o) {
     if (!o.snd) return;
     o.snd.stop(); o.snd.destroy(); o.snd = null;
-    if (Music.current && !(this.traps || []).some((t) => t !== o && t.snd)) Music.current.setVolume(CFG.MUSIC_VOLUME);
+    if (Music.current && !(this.traps || []).some((t) => t !== o && t.snd)) Music.current.setVolume(Volume.musicLevel());
   }
 
   clearTraps() {

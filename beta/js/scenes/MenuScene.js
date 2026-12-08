@@ -40,7 +40,7 @@ class MenuScene extends Phaser.Scene {
     this.add.text(RX, 252, 'RÉCORD  ' + String(best).padStart(6, '0'), { ...font, fontSize: '16px', color: '#3bceac', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5, 0);
 
     this.itemTexts = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 7; i++) {
       const t = this.add.text(RX, 300 + i * 40, '', { ...font, fontSize: '28px', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5);
       // en el movil las opciones se tocan directamente
       t.setInteractive().on('pointerdown', (ptr) => {
@@ -113,14 +113,16 @@ class MenuScene extends Phaser.Scene {
       2: () => 'SELECTOR DE NIVELES',
       3: () => 'CONFIGURAR MANDO',
       4: () => 'VOLVER',
+      5: () => 'MÚSICA: ' + Volume.music + '%',
+      6: () => 'EFECTOS: ' + Volume.sfx + '%',
     };
     return this.optIds().map((id) => label[id]());
   }
 
-  // Opciones visibles: 0 pantalla, 1 formato, 2 selector de niveles (solo beta), 3 mando, 4 volver.
-  // En el movil solo tiene sentido elegir la fase de inicio.
+  // Opciones visibles: 0 pantalla, 1 formato, 5 musica, 6 efectos, 2 selector de niveles (solo
+  // beta), 3 mando, 4 volver. En el movil no hay pantalla, formato ni mando.
   optIds() {
-    const ids = Touch.enabled ? [2, 4] : [0, 1, 2, 3, 4];
+    const ids = Touch.enabled ? [5, 6, 2, 4] : [0, 1, 5, 6, 2, 3, 4];
     return CFG.BETA ? ids : ids.filter((id) => id !== 2);
   }
 
@@ -131,8 +133,8 @@ class MenuScene extends Phaser.Scene {
       const locked = this.page === 'players' && i === 1 && !CFG.BETA;
       t.setText(list[i] ? (i === this.sel ? '▶ ' + list[i] + ' ◀' : list[i]) : '');
       t.setColor(locked ? '#7a7f8c' : i === this.sel ? '#ffd23f' : '#ffffff');
-      t.setFontSize(this.page === 'main' ? 28 : 22);
-      t.setY(this.page === 'options' ? 296 + i * 34 : this.page === 'mate' ? 296 + i * 48 : 300 + i * 40);
+      t.setFontSize(this.page === 'main' ? 28 : this.page === 'options' && list.length > 5 ? 19 : 22);
+      t.setY(this.page === 'options' ? (list.length > 5 ? 283 + i * 24 : 296 + i * 34) : this.page === 'mate' ? 296 + i * 48 : 300 + i * 40);
     });
     const hint = this.page === 'mate' && !Touch.enabled;
     this.itemHint.setText(hint ? 'pulsa un botón en el mando' : '').setY(296 + 48 + 24);
@@ -200,6 +202,9 @@ class MenuScene extends Phaser.Scene {
       this.cameras.main.fadeOut(250);
       this.time.delayedCall(300, () => location.reload());
       return;
+    } else if (opt === 5 || opt === 6) {
+      Volume.step(opt === 5 ? 'music' : 'sfx', dir);
+      Sfx.play(this, 'sfx_move', 0.9);
     } else if (opt === 2) {
       if (!dir) this.scene.start('LevelSelect');
       return;
@@ -237,7 +242,7 @@ class MenuScene extends Phaser.Scene {
     if (this.starting) { this.itemTexts.forEach((t, i) => t.setAlpha(i === this.sel ? (Math.floor(time / 80) % 2 ? 1 : 0.2) : 1)); return; }
     if (c.navUp) { this.sel = (this.sel - 1 + n) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.navDown) { this.sel = (this.sel + 1) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
-    if (this.page === 'options' && (c.navLeft || c.navRight) && [0, 1].includes(this.optIds()[this.sel])) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
+    if (this.page === 'options' && (c.navLeft || c.navRight) && [0, 1, 5, 6].includes(this.optIds()[this.sel])) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.confirm) this.pick();
     if (c.back && this.page !== 'main') { this.go({ mate: 'players', char: this.charBack || 'players' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
 
