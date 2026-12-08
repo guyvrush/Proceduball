@@ -7,7 +7,7 @@ const SPRITES = [
   'flame0', 'flame1', 'flame2', 'flame3',
   'fireL0', 'fireL1', 'fireL2', 'fireS0', 'fireS1', 'fireS2',
   'breath1', 'breath2', 'bg_act1', 'bg_act2', 'bg_act2_front', 'bg_act3', 'ground_act3', 'bg_act3_hell', 'ground_act3_hell', 'ground', 'face', 'face_hurt', 'heart', 'heart_empty',
-  'ball0', 'ball1', 'ball2', 'ball3', 'boss_rage', 'burn', 'menu_bg', 'logo',
+  'ball0', 'ball1', 'ball2', 'ball3', 'boss_rage', 'burn', 'menu_bg', 'menu_bg_coop', 'logo',
 ];
 for (let k = 0; k < 6; k++) SPRITES.push('aim' + k, 'tor' + k);
 for (let i = 0; i < 8; i++) SPRITES.push('legs' + i);

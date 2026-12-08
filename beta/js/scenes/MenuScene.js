@@ -28,7 +28,17 @@ class MenuScene extends Phaser.Scene {
     const mt = this.textures.get('menu_bg');
     mt.setFilter(Phaser.Textures.FilterMode.LINEAR);
     const mi = mt.getSourceImage();
-    this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(Math.max((CFG.H + 2 * CFG.OY) / mi.height, (CFG.W + 2 * CFG.OX) / mi.width));
+    const bsc = Math.max((CFG.H + 2 * CFG.OY) / mi.height, (CFG.W + 2 * CFG.OX) / mi.width);
+    this.bgMain = this.add.image(CFG.W / 2, CFG.H / 2, 'menu_bg').setScale(bsc);
+    // fondo del coop (prota e IT saltando): al entrar en COOP todo se desliza hacia el y el
+    // logo y las opciones pasan al centro, entre los dos
+    this.bgW = mi.width * bsc;
+    this.coopT = 0;
+    this.RX = RX;
+    if (this.textures.exists('menu_bg_coop')) {
+      this.textures.get('menu_bg_coop').setFilter(Phaser.Textures.FilterMode.LINEAR);
+      this.bgCoop = this.add.image(CFG.W / 2 + this.bgW, CFG.H / 2, 'menu_bg_coop').setScale(bsc);
+    }
     this.logoImg = this.add.image(RX, 18, 'logo').setOrigin(0.5, 0);
 
     // panel semitransparente detras de las opciones para que se lean
@@ -144,6 +154,21 @@ class MenuScene extends Phaser.Scene {
     this.page = page;
     this.sel = 0;
     this.refresh();
+    const coop = this.bgCoop && (page === 'mate' || (page === 'char' && this.pending && this.pending.players.length > 1));
+    if (coop !== this.coopOn) {
+      this.coopOn = coop;
+      this.tweens.killTweensOf(this);
+      this.tweens.add({ targets: this, coopT: coop ? 1 : 0, duration: 650, ease: 'Cubic.easeInOut', onUpdate: () => this.placeCoop() });
+    }
+  }
+
+  // t = 0: menu normal; t = 1: fondo coop y la columna de opciones en el centro. La camara se
+  // desplaza para centrar las opciones y los fondos se recolocan para deslizarse a la vez.
+  placeCoop() {
+    const t = this.coopT, shift = (this.RX - CFG.W / 2) * t;
+    this.cameras.main.setScroll(-CFG.OX + shift, -CFG.OY);
+    this.bgMain.x = CFG.W / 2 + shift - this.bgW * t;
+    this.bgCoop.x = this.bgMain.x + this.bgW;
   }
 
   activate(dir) {
