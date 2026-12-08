@@ -14,7 +14,7 @@ const CFG = {
   // personajes: mismas mecanicas, distinto aspecto (texturas con prefijo, salvo el prota)
   CHARS: {
     hero: { name: 'PROTA', trail: 0xffffff },
-    jedi: { name: 'IT', trail: 0x7fd4ff },
+    jedi: { name: 'IT', trail: 0x7fd4ff, overlap: 9 },   // piernas con faldones algo mas grandes: el torso las solapa mas
   },
   PLAYER_COLORS: ['#ffd23f', '#5fd7ff', '#ff7ab6', '#7dff7a'],
   PLAYER_TINTS: [null, 0x9fd8ff, 0xffb0d0, 0xb8ffb0],

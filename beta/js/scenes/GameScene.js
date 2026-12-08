@@ -826,7 +826,7 @@ class GameScene extends Phaser.Scene {
 
   // Altura en pantalla de la cadera cuando anda (donde se apoya el torso)
   hipY() {
-    return CFG.FLOOR + 1 - this.player.h - this.pmeta(this.legsKey()).hip + CFG.TORSO_OVERLAP;
+    return CFG.FLOOR + 1 - this.player.h - this.pmeta(this.legsKey()).hip + (CFG.CHARS[this.player.char].overlap ?? CFG.TORSO_OVERLAP);
   }
 
   shoot(idx) {
