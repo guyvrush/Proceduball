@@ -607,7 +607,7 @@ class GameScene extends Phaser.Scene {
       p.slashDir = p.face;
       p.slashHits = new Set();
       p.poseT = 0;
-      Sfx.play(this, 'sfx_slash', 0.8);
+      Sfx.play(this, CFG.CHARS[p.char].sfxSlash || 'sfx_slash', 0.8);
     }
 
     // Punetazos y patadas (desde el acto 3): combo derecha, izquierda, derecha y patada
@@ -656,7 +656,7 @@ class GameScene extends Phaser.Scene {
         p.dashSlashT = 0;
         p.slashDir = p.dashDir;
         p.slashHits = new Set();
-        Sfx.play(this, 'sfx_slash', 0.8);
+        Sfx.play(this, CFG.CHARS[p.char].sfxDashSlash || 'sfx_slash', 0.8);
       }
       if (p.dashSlash) p.dashSlashT += dt;
       if (f < 0) {
