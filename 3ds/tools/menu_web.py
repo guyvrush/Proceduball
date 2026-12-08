@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fondo del menu para la web / PC / movil (1280x720, una sola imagen) a partir de las capas:
 cielo + bolas + protagonista sin la punta del gancho, con las mismas posiciones que en la 3DS.
-Uso: menu_web.py <art_dir> <salida.png>"""
+Uso: menu_web.py <art_dir> <salida.png> [capa_personajes.png]
+(con la capa de personajes, p. ej. la del coop, en lugar del protagonista)"""
 import os, re, sys
 import numpy as np
 from PIL import Image
@@ -25,9 +26,11 @@ def key(path):
     return np.dstack([a.astype(np.uint8), alpha])
 
 sky = Image.open(os.path.join(ART, 'menu_sky.png')).convert('RGBA')
-hero = key(os.path.join(ART, 'menu_hero_key.png'))
-ramp = np.clip((1412 - np.arange(SW)) / (1412 - 1350), 0, 1)
-hero[:300, :, 3] = (hero[:300, :, 3] * ramp[None, :]).astype(np.uint8)
+CHARS = sys.argv[3] if len(sys.argv) > 3 else None
+hero = key(CHARS or os.path.join(ART, 'menu_hero_key.png'))
+if not CHARS:
+    ramp = np.clip((1412 - np.arange(SW)) / (1412 - 1350), 0, 1)
+    hero[:300, :, 3] = (hero[:300, :, 3] * ramp[None, :]).astype(np.uint8)
 hero = Image.fromarray(hero, 'RGBA')
 
 # bolas de la hoja, por tamano (mismo orden que menu_layers.py)
