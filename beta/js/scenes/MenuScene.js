@@ -42,7 +42,12 @@ class MenuScene extends Phaser.Scene {
     put('menu_w_sky', 0, 0, 0, 0);
     const ball = (b, i) => { const im = put(b.k, b.x, b.y, 0.5, 0.5); im.fl = { i, amp: (b.d < 0 ? 12 : b.d < 4 ? 9 : 6) * bsc, sp: 0.9 + (i % 4) * 0.17 }; };
     MENU_LAYERS.balls.forEach((b, i) => { if (b.d >= 3) ball(b, i); });
-    put('menu_w_hero', MENU_LAYERS.hero[0], MENU_LAYERS.hero[1], 0, 0);
+    // el prota del menu se encoge y se recoloca hasta la pose del coop (otro dibujo, que
+    // aparece fundido encima), para dejar sitio al logo y a IT
+    this.heroLayer = put('menu_w_hero', MENU_LAYERS.hero[0], MENU_LAYERS.hero[1], 0, 0);
+    this.heroLayer.fx = MENU_LAYERS.hero;
+    this.prota2 = put('menu_w_prota2', MENU_LAYERS.prota2[0], MENU_LAYERS.prota2[1], 0, 0);
+    this.prota2.fx = MENU_LAYERS.prota2;
     this.itLayer = put('menu_w_it', MENU_LAYERS.it[0], MENU_LAYERS.it[1], 0, 0);
     MENU_LAYERS.balls.forEach((b, i) => { if (b.d < 0) ball(b, i); });
     // IT empieza fuera de la pantalla por la derecha; coopT lo trae (y lo saca al volver)
@@ -184,6 +189,19 @@ class MenuScene extends Phaser.Scene {
     this.bgShift = shift;
     for (const im of this.bgLayers) im.x = im.baseX + shift;
     this.itLayer.x = this.itLayer.baseX + shift + this.itOut * (1 - t);
+    // A(t): p -> st * p + Tt, de la pose del menu (t = 0) a la del coop (t = 1)
+    const M = MENU_LAYERS.morph, st = 1 + (M.s - 1) * t, tx = M.tx * t, ty = M.ty * t, bs = this.bsc;
+    const place = (im, fx, fy, sc) => {
+      im.setScale(bs * sc);
+      im.setPosition(CFG.W / 2 + (fx - 640) * bs + shift, CFG.H / 2 + (fy - 360) * bs);
+    };
+    const h = this.heroLayer.fx;
+    place(this.heroLayer, st * h[0] + tx, st * h[1] + ty, st);
+    const p2 = this.prota2.fx, inv = st / M.s;          // A(t) aplicado a la inversa de A(1)
+    place(this.prota2, inv * (p2[0] - M.tx) + tx, inv * (p2[1] - M.ty) + ty, inv);
+    const fade = Phaser.Math.Clamp((t - 0.25) / 0.5, 0, 1);
+    this.heroLayer.setAlpha(1 - fade);
+    this.prota2.setAlpha(fade);
     // en el coop el logo (con su etiqueta) mas pequeno y algo mas abajo, para que el gancho
     // no pise la pistola del prota
     if (!this.badge) return;
