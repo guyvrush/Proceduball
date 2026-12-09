@@ -129,6 +129,18 @@ const Controls = {
     return now && !was && !this.prev._block;
   },
 
+  // El navegador no deja sonar audio hasta que el jugador interactua con la pagina. Tocar o
+  // pulsar una tecla lo activa; un boton de mando no siempre cuenta, pero se intenta.
+  wakeAudio() {
+    const snd = window.game && window.game.sound;
+    if (!snd || !snd.locked || !snd.context || this._waking) return;
+    this._waking = true;
+    snd.context.resume().then(() => {
+      this._waking = false;
+      if (snd.context.state === 'running' && snd.locked) { snd.locked = false; snd.emit('unlocked', snd); }
+    }).catch(() => { this._waking = false; });
+  },
+
   rumble(ms, weak, strong) {
     // movil: vibracion del telefono en los golpes fuertes (Android; el iPhone no la permite desde la web)
     if (CFG.TOUCH && strong >= 0.5 && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* sin vibracion */ } }
@@ -195,6 +207,7 @@ const Controls = {
     acc.left = Math.max(acc.left, -lxAll);
     acc.right = Math.max(acc.right, lxAll);
 
+    if (pads.length && (acc.fire || acc.jump || acc.pause || acc.back || acc.dash)) this.wakeAudio();
     const padFire = this._edge(pre + 'fire', acc.fire);
     const padJump = this._edge(pre + 'jump', acc.jump);
     if (padFire) fire = true;

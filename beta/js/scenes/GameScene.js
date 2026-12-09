@@ -121,6 +121,7 @@ class GameScene extends Phaser.Scene {
   create() {
     Controls.attach(this);
     // en el coop del movil se juega con mandos: sin controles tactiles en pantalla
+    if (this.sound.locked && CFG.TOUCH) Toast.show('Toca la pantalla para activar el sonido', 3000);
     Touch.setMode(this.pdefs.filter((d) => d.type !== 'cpu').length > 1 ? 'pads' : 'game');
     this.events.once('shutdown', () => Touch.setPaused(false));
     // Fondo del acto (pantalla completa) y sus trabajadores
@@ -195,6 +196,7 @@ class GameScene extends Phaser.Scene {
   nextLevel() {
     // solo al cambiar de acto (tras ganar al jefe), para darle valor; entre fases normales no
     const actEnd = actOf(this.level + 1) !== actOf(this.level);
+    this.refillLives(actEnd);
     const two = this.players.length > 1 && actEnd ? this.players.slice(0, 2) : null;
     const art = two && two.map((p) => {
       const b = CFG.CHARS[p.char].bump;
@@ -243,6 +245,16 @@ class GameScene extends Phaser.Scene {
         onComplete: () => { imgs.forEach((im) => im.destroy()); white.destroy(); burst.destroy(); this.bumpLock = false; },
       });
     });
+  }
+
+  // Vidas al pasar de fase. Al empezar acto (tras ganar al jefe), todos con las vidas llenas,
+  // tambien en single player. En el coop, entre fases del mismo acto, el que se habia quedado
+  // sin vidas vuelve con 1.
+  refillLives(actEnd) {
+    for (const p of this.players) {
+      if (actEnd) Object.assign(p, { continues: CFG.CONTINUES, hearts: CFG.LIVES, out: false, downT: 0 });
+      else if (p.out) Object.assign(p, { continues: 1, hearts: CFG.LIVES, out: false, downT: 0 });
+    }
   }
 
   startLevel() {

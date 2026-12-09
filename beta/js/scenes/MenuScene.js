@@ -114,6 +114,10 @@ class MenuScene extends Phaser.Scene {
     fetch('version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => ver.setText(tag + ' v' + j.version)).catch(() => {});
 
     Music.play(this, 'music_menu');
+    // si el navegador aun no deja sonar nada (movil recien abierto), se avisa de que basta con tocar
+    this.soundHint = this.add.text(this.RX, 238, CFG.TOUCH ? '🔊 Toca la pantalla para activar el sonido' : '🔊 Haz clic o pulsa una tecla para activar el sonido', { fontFamily: 'Consolas, "Courier New", monospace', fontSize: '14px', color: '#ffd23f', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(30);
+    this.soundHint.setVisible(this.sound.locked);
+    this.sound.once('unlocked', () => this.soundHint && this.soundHint.active && this.soundHint.setVisible(false));
     this.starting = false;
 
     this.scale.on('enterfullscreen', () => this.refresh());
@@ -202,6 +206,9 @@ class MenuScene extends Phaser.Scene {
     const ids = Object.keys(CFG.CHARS);
     const humans = this.pending.players.filter((p) => p.type === 'human').length;
     this.cs = { ids, humans, sel: [0, Math.min(1, ids.length - 1)], lock: [null, null], single: this.pending.players.length === 1 };
+    // lo que se este pulsando al entrar (el boton con el que se eligio 2 JUGADORES) no cuenta
+    // como aceptar: si no, el mando que lo pulso dejaba elegido su personaje nada mas entrar
+    if (humans > 1) Controls.pollPlayers(humans); else Controls.poll();
     if (!this.charUI) this.makeCharUI();
     this.charUI.setVisible(true);
     this.charTitle.setText('ELIGE PERSONAJE');
