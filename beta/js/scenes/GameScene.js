@@ -52,6 +52,8 @@ class GameScene extends Phaser.Scene {
     return SPRITE_META[this.ck(key)] || SPRITE_META[key];
   }
 
+  coop() { return this.players && this.players.length > 1; }
+
   activePlayers() { return this.players.filter((p) => !p.out && !(p.downT > 0)); }
 
   nearestPlayer(x) {
@@ -1183,7 +1185,8 @@ class GameScene extends Phaser.Scene {
     // Solo una bola puede estar "en turno" a la vez, entre una mitosis y la siguiente pasan
     // al menos GAP s, y si varias esperan va primero la de numero mas bajo. Las demas esperan
     // quietas justo antes del temblor.
-    const startWobble = M.EVERY - M.WOBBLE;
+    const EVERY = this.coop() ? CFG.COOP.MITOSIS_EVERY : M.EVERY;
+    const startWobble = EVERY - M.WOBBLE;
     let turn = this.balls.find((b) => b.turn) || null;
     let next = null;
     for (const b of this.balls) {
@@ -1199,7 +1202,7 @@ class GameScene extends Phaser.Scene {
       next.turn = true;
       turn = next;
     }
-    if (turn && turn.age >= M.EVERY) {
+    if (turn && turn.age >= EVERY) {
       // mitosis: dos bolas del mismo tamano que se separan (la de la izquierda con numero mas bajo)
       const b = turn;
       const r = CFG.BALL_RADIUS[b.size];
@@ -1376,7 +1379,7 @@ class GameScene extends Phaser.Scene {
           this.spark(mouth.x, mouth.y, 0xffc23f, 8);
         }
         if (t >= 0.85) {
-          b.spitT = Phaser.Math.FloatBetween(B.SPIT_MIN, B.SPIT_MAX) * (rage ? B.RAGE_SPIT_FACTOR : 1);
+          b.spitT = Phaser.Math.FloatBetween(B.SPIT_MIN, B.SPIT_MAX) * (rage ? B.RAGE_SPIT_FACTOR : 1) / (this.coop() ? CFG.COOP.FIRE_RATE : 1);
           this.bossState('float');
         }
         break;
@@ -1615,10 +1618,11 @@ class GameScene extends Phaser.Scene {
             this.particles.push({ x: b.x + side * Phaser.Math.Between(40, 70), y: b.y - Phaser.Math.Between(90, 150), vx: side * Phaser.Math.Between(60, 160), vy: Phaser.Math.Between(-160, -40), life: 0.6, max: 0.6, color: Phaser.Utils.Array.GetRandom([0x9ad8ff, 0xd8f2ff]), size: 3 });
           }
         }
-        const due = t < 0.85 ? 0 : Math.min(B.BREED_MINIONS, 1 + Math.floor((t - 0.85) / 0.17));
+        const nMin = B.BREED_MINIONS + (this.coop() ? CFG.COOP.BREED_EXTRA : 0);
+        const due = t < 0.85 ? 0 : Math.min(nMin, 1 + Math.floor((t - 0.85) / (0.68 / nMin)));
         while (b.spawned < due) {
           b.spawned++;
-          this.spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9);
+          this.spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9, this.coop() ? { i: b.spawned - 1, n: nMin } : null);
           this.spark(b.x, b.y - 92 * B.SCALE * 0.9, 0xf6f1e4, 8);
           Controls.rumble(80, 0.4, 0.2);
         }
@@ -1703,7 +1707,7 @@ class GameScene extends Phaser.Scene {
         if (b.t >= b.moveFor && this.state === 'play') {
           const T = B.TRAPS, frac = b.hp / b.max;
           const chance = T.CHANCE[0] + (T.CHANCE[1] - T.CHANCE[0]) * (1 - frac);
-          b.item = Math.random() < chance || this.fballs.length >= B.MAX_BALLS ? Phaser.Utils.Array.GetRandom(T.KINDS) : 'ball';
+          b.item = Math.random() < chance || this.fballs.length >= (this.coop() ? Math.round(B.MAX_BALLS * CFG.COOP.FBALL_RATE) : B.MAX_BALLS) ? Phaser.Utils.Array.GetRandom(T.KINDS) : 'ball';
           if ((b.item === 'beam' || b.item === 'radio') && this.traps.some((o) => o.type === b.item)) b.item = 'bomb';   // una viga / un radiocasete cada vez
           b.dur = B.VOMIT.slice();
           if (b.item === 'beam') b.dur[4] = T.BEAM.OUT + 0.15;   // tragasables: la viga sale despacio
@@ -1722,7 +1726,7 @@ class GameScene extends Phaser.Scene {
         if (b.item === 'beam' && i === 4 && !b.spat) { b.spat = true; this.spawnTrap('beam'); }
         if (i === 5 && !b.spat) { b.spat = true; if (b.item === 'ball' || !b.item) this.spawnFball(); else this.spawnTrap(b.item); }
         const total = D.reduce((a, c) => a + c, 0);
-        if (b.t >= total) { b.moveFor = Phaser.Math.FloatBetween(B.MOVE_TIME[0], B.MOVE_TIME[1]); this.bossState('move'); }
+        if (b.t >= total) { b.moveFor = Phaser.Math.FloatBetween(B.MOVE_TIME[0], B.MOVE_TIME[1]) / (this.coop() ? CFG.COOP.FBALL_RATE : 1); this.bossState('move'); }
         break;
       }
 
@@ -2165,12 +2169,23 @@ class GameScene extends Phaser.Scene {
   }
 
   // minion lanzado al aire desde la cabeza del boss (cae y se pone a andar)
-  spawnMinionFrom(x, y) {
+  // spread {i, n}: en el coop se reparten por todo el ancho (cada uno apunta a su franja)
+  spawnMinionFrom(x, y, spread) {
     const E = CFG.ENEMY;
     const spr = this.add.image(x, y, 'minion0').setOrigin(0.5, 1).setDepth(4.5);
-    const vx = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(70, 230);
+    let vx = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(70, 230), spreadVy = 0;
+    if (spread) {
+      const order = [...Array(spread.n).keys()].sort((a, c) => ((a * 7) % spread.n) - ((c * 7) % spread.n));   // alterna lados
+      const slot = order[spread.i];
+      const tx = 60 + (CFG.W - 120) * (slot + 0.5) / spread.n + Phaser.Math.Between(-25, 25);
+      // tiempo de vuelo hasta el suelo con el salto que va a dar
+      const h0 = Math.max(1, CFG.FLOOR - y), v0 = 460;
+      const tf = (v0 + Math.sqrt(v0 * v0 + 2 * E.GRAVITY * h0)) / E.GRAVITY;
+      vx = (tx - x) / tf;
+      spreadVy = v0;
+    }
     this.enemies.push({ x, dir: Math.sign(vx), hp: E.HP, spd: Phaser.Math.Between(E.SPEED[0], E.SPEED[1]), hurt: 0, kx: 0, walk: 0,
-      h: Math.max(1, CFG.FLOOR - y), vy: -Phaser.Math.Between(380, 540), vx, hopCd: 0.8, bob: 0, spr });
+      h: Math.max(1, CFG.FLOOR - y), vy: -(spreadVy || Phaser.Math.Between(380, 540)), vx, hopCd: 0.8, bob: 0, spr });
   }
 
   bossState(s) {
@@ -2775,7 +2790,7 @@ class GameScene extends Phaser.Scene {
   // (squash & stretch) y al final se estrangula por el centro.
   drawBall(b, time) {
     const M = CFG.MITOSIS;
-    const p = (b.age - (M.EVERY - M.WOBBLE)) / M.WOBBLE;   // 0..1 durante el aviso
+    const p = (b.age - ((this.coop() ? CFG.COOP.MITOSIS_EVERY : M.EVERY) - M.WOBBLE)) / M.WOBBLE;   // 0..1 durante el aviso
     if (p <= 0 || !b.turn) { this.ballSprite(b.size, b.x, b.y, 1, 1); return; }
     if (p < 0.7) {
       const a = (0.05 + 0.13 * (p / 0.7)) * Math.sin(time / 1000 * (18 + 20 * p));

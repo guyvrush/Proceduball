@@ -191,6 +191,14 @@ const CFG = {
     [3, 3, 2],
   ],
 
+  // Coop (2 o mas jugadores): algo mas de dificultad para compensar
+  COOP: {
+    MITOSIS_EVERY: 5,         // s sin romperse antes de dividirse (7 en single player)
+    FIRE_RATE: 1.2,           // demonio: 20% mas de bolas de fuego
+    BREED_EXTRA: 2,           // cabezon: minions de mas en cada tanda
+    FBALL_RATE: 1.2,          // vomitabalones: 20% mas de balones
+  },
+
   // --- Boss -----------------------------------------------------------------
   BOSS_EVERY: 3,              // niveles 3, 6, 9... son de boss
   BOSS: {
