@@ -222,8 +222,16 @@ class GameScene extends Phaser.Scene {
     });
     const white = this.add.rectangle(cx, H / 2, W + 2 * OX + 40, H + 2 * CFG.OY + 40, 0xffffff, 1).setDepth(71).setAlpha(0);
     const burst = this.add.graphics().setDepth(73).setPosition(cx, H / 2);
-    this.tweens.add({ targets: imgs, x: (t, k, v, i) => imgs[i].meetX, duration: 520, ease: 'Cubic.easeIn' });
-    this.time.delayedCall(520, () => {
+    // entrada en dos tiempos: la primera mitad del recorrido despacio, para ver bien las
+    // ilustraciones, y la segunda rapida hasta el choque
+    const SLOW = 1100, FAST = 200;
+    // (la "mitad" es la del recorrido visible: al 50 % exacto aun no se ven las caras)
+    imgs.forEach((im) => { im.midX = im.outX + (im.meetX - im.outX) * 0.72; });
+    this.tweens.chain({ targets: imgs, tweens: [
+      { x: (t, k, v, i) => imgs[i].midX, duration: SLOW, ease: 'Sine.easeOut' },
+      { x: (t, k, v, i) => imgs[i].meetX, duration: FAST, ease: 'Cubic.easeIn' },
+    ] });
+    this.time.delayedCall(SLOW + FAST, () => {
       // impacto: destello blanco, siluetas grises, estallido y temblor
       white.setAlpha(1);
       imgs.forEach((im) => im.setTintFill(0x8c8c98));
