@@ -304,11 +304,14 @@ class MenuScene extends Phaser.Scene {
       f.img.setScale(84 / f.img.height);
       f.lock.setVisible(locked);
       f.name.setColor(locked ? '#8a8f9c' : '#ffffff');
-      const owner = cs.lock.findIndex((l, k) => k < cs.humans && l === i);
-      if (owner >= 0) {
-        g.lineStyle(4, this.charCursors[owner].col, 1).strokeRoundedRect(f.x - 52, 288, 104, 106, 10);
-      }
     });
+    // recuadro de cada jugador siempre visible alrededor de la cara en la que esta (mas grueso
+    // si ya la ha elegido); si los dos estan en la misma, el del J2 va desplazado para verse ambos
+    for (let k = 0; k < cs.humans; k++) {
+      const f = this.charFaces[cs.sel[k]];
+      const off = k === 1 && cs.sel[0] === cs.sel[1] ? 6 : 0;
+      g.lineStyle(cs.lock[k] !== null ? 6 : 3, this.charCursors[k].col, 1).strokeRoundedRect(f.x - 52 + off, 288 + off, 104, 106, 10);
+    }
     const bob = Math.sin(time / 180) * 4;
     this.charCursors.forEach((cur, k) => {
       const on = k < cs.humans;
