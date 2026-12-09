@@ -203,6 +203,7 @@ class GameScene extends Phaser.Scene {
     });
     if (!art || art.some((a) => !a)) { this.level++; this.startLevel(); return; }
     this.bumpLock = true;
+    this.showBanner('', '');                         // que ningun cartel tape el choque
     const W = CFG.W, H = CFG.H, OX = CFG.OX, cx = W / 2;
     const imgs = art.map((a, i) => {
       const left = i === 0;
