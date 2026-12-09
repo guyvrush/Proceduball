@@ -121,7 +121,7 @@ class GameScene extends Phaser.Scene {
   create() {
     Controls.attach(this);
     // en el coop del movil se juega con mandos: sin controles tactiles en pantalla
-    Touch.setMode(this.pdefs.length > 1 ? 'pads' : 'game');
+    Touch.setMode(this.pdefs.filter((d) => d.type !== 'cpu').length > 1 ? 'pads' : 'game');
     this.events.once('shutdown', () => Touch.setPaused(false));
     // Fondo del acto (pantalla completa) y sus trabajadores
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);   // franjas extra: arriba/abajo (16:10) o a los lados (movil)
@@ -172,15 +172,15 @@ class GameScene extends Phaser.Scene {
     this.hudLevel = this.add.text(CFG.W / 2 + CFG.OX, 40, '', { ...font, fontSize: '15px', color: '#c4ccd8', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
     this.hudBoss = this.add.text(CFG.W / 2 + CFG.OX, 54, '', { ...font, fontSize: '13px', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10).setScrollFactor(0);
     this.banner = this.add.text(CFG.W / 2, CFG.H / 2 - 30, '', { ...font, fontSize: '54px', fontStyle: 'bold', align: 'center', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(10);
-    // menu de pausa: seguir, volumen de musica y de efectos, salir
+    // menu de pausa: continuar, sonido (musica, efectos, volver) y salir al menu
     this.pauseTexts = [0, 1, 2, 3].map((i) => {
-      const t = this.add.text(CFG.W / 2, CFG.H / 2 + 22 + i * 38, '', { ...font, fontSize: '24px', fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(41).setVisible(false);
+      const t = this.add.text(CFG.W / 2, CFG.H / 2 + 22 + i * 38, '', { ...font, fontSize: '24px', fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(61).setVisible(false);
       t.setInteractive().on('pointerdown', () => { if (!this.paused) return; this.pauseSel = i; this.pausePick(0); });
       return t;
     });
     this.pauseSel = 0;
     // velo oscuro detras del menu de pausa, por encima de todo lo demas
-    this.pauseDim = this.add.rectangle(CFG.W / 2, CFG.H / 2, CFG.W + 2 * CFG.OX + 40, CFG.H + 2 * CFG.OY + 40, 0x000000, 0.55).setDepth(40).setVisible(false);
+    this.pauseDim = this.add.rectangle(CFG.W / 2, CFG.H / 2, CFG.W + 2 * CFG.OX + 40, CFG.H + 2 * CFG.OY + 40, 0x000000, 0.55).setDepth(60).setVisible(false);
     this.subBanner = this.add.text(CFG.W / 2, CFG.H / 2 + 40, '', { ...font, fontSize: '20px', color: '#c4ccd8', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
 
     this.startLevel();
@@ -464,29 +464,43 @@ class GameScene extends Phaser.Scene {
     for (const o of this.traps) if (o.snd) { if (on) o.snd.pause(); else o.snd.resume(); }   // el radiocasete tambien se pausa
     Touch.setPaused(on);
     this.pauseSel = 0;
+    this.pausePage = 'main';
     this.pauseTexts.forEach((t) => t.setVisible(on));
     this.pauseDim.setVisible(on);
-    if (on) { this.showBanner('PAUSA', ''); this.banner.setY(CFG.H / 2 - 70).setDepth(41); this.refreshPause(); }
+    if (on) { this.showBanner('PAUSA', ''); this.banner.setY(CFG.H / 2 - 70).setDepth(61); this.refreshPause(); }
     else { this.showBanner('', ''); this.banner.setY(CFG.H / 2 - 30).setDepth(10); }
   }
 
+  pauseItems() {
+    return this.pausePage === 'sound'
+      ? ['MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'VOLVER']
+      : ['CONTINUAR', 'SONIDO', 'SALIR AL MENÚ'];
+  }
+
   refreshPause() {
-    const items = ['SEGUIR', 'MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'SALIR AL MENÚ'];
+    const items = this.pauseItems();
     this.pauseTexts.forEach((t, i) => {
       const sel = i === this.pauseSel;
-      const arrows = (i === 1 || i === 2) && !Touch.enabled ? ['◀ ', ' ▶'] : ['▶ ', ' ◀'];
-      t.setText(sel ? arrows[0] + items[i] + arrows[1] : items[i]).setColor(sel ? '#ffd23f' : '#ffffff');
+      const vol = this.pausePage === 'sound' && i < 2;
+      const arrows = vol && !Touch.enabled ? ['◀ ', ' ▶'] : ['▶ ', ' ◀'];
+      t.setText(!items[i] ? '' : sel ? arrows[0] + items[i] + arrows[1] : items[i]).setColor(sel ? '#ffd23f' : '#ffffff');
     });
   }
 
   // dir: -1 / 1 baja o sube el volumen; 0 = aceptar (en los volumenes, +10 dando la vuelta)
   pausePick(dir) {
     const i = this.pauseSel;
-    if (i === 0) { if (!dir) this.setPaused(false); return; }
-    if (i === 3) { if (!dir) this.scene.start('Menu'); return; }
-    Volume.step(i === 1 ? 'music' : 'sfx', dir);
-    Sfx.play(this, 'sfx_move', 0.9);
-    this.refreshPause();
+    if (this.pausePage === 'sound') {
+      if (i === 2) { if (!dir) { this.pausePage = 'main'; this.pauseSel = 1; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); } return; }
+      Volume.step(i === 0 ? 'music' : 'sfx', dir);
+      Sfx.play(this, 'sfx_move', 0.9);
+      this.refreshPause();
+      return;
+    }
+    if (dir) return;
+    if (i === 0) this.setPaused(false);
+    else if (i === 1) { this.pausePage = 'sound'; this.pauseSel = 0; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+    else if (i === 2) this.scene.start('Menu');
   }
 
   showBanner(text, sub, seconds) {
@@ -568,11 +582,12 @@ class GameScene extends Phaser.Scene {
 
     if (c.pause) this.setPaused(!this.paused);
     else if (this.paused) {
-      const n = this.pauseTexts.length;
+      const n = this.pauseItems().length;
       if (c.navUp) { this.pauseSel = (this.pauseSel + n - 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
       if (c.navDown) { this.pauseSel = (this.pauseSel + 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
-      if ((c.navLeft || c.navRight) && (this.pauseSel === 1 || this.pauseSel === 2)) this.pausePick(c.navLeft ? -1 : 1);
+      if ((c.navLeft || c.navRight) && this.pausePage === 'sound' && this.pauseSel < 2) this.pausePick(c.navLeft ? -1 : 1);
       else if (c.confirm) this.pausePick(0);
+      else if (c.back && this.pausePage === 'sound') { this.pausePage = 'main'; this.pauseSel = 1; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
       if (this.scene.isActive() === false) return;
     }
     if (this.paused) { this.draw(time); return; }

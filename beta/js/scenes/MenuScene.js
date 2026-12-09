@@ -13,6 +13,10 @@ class MenuScene extends Phaser.Scene {
     try { reopen = sessionStorage.getItem('burbujas.reopenOptions') === '1'; sessionStorage.removeItem('burbujas.reopenOptions'); } catch (e) {}
     this.page = (data && data.options) || reopen ? 'options' : 'main';
     this.reopen = reopen;
+    // la escena se reutiliza al volver de una partida: fuera lo que quedase de la vez anterior
+    // (objetos ya destruidos, estado de la eleccion de personaje...)
+    Object.assign(this, { starting: false, charUI: null, charFaces: null, charCursors: null, badge: null, recordText: null,
+      coopOn: false, coopT: 0, cs: null, pending: null, sel: 0 });
   }
 
   create() {
@@ -368,7 +372,8 @@ class MenuScene extends Phaser.Scene {
     }
     if (this.page === 'mate') {
       if (dir) return;
-      const need = this.sel === 1 ? (Touch.enabled ? 2 : 1) : (Touch.enabled ? 1 : 0);
+      // con la CPU se puede jugar en tactil; dos personas en el movil, cada una con su mando
+      const need = this.sel === 1 ? (Touch.enabled ? 2 : 1) : 0;
       if (this.sel < 2 && Controls._pads().length < need) {
         Toast.show(Touch.enabled ? 'En el móvil el coop se juega con mando: conecta ' + (need > 1 ? '2 mandos' : 'un mando') + ' y pulsa un botón' : 'Conecta un mando y pulsa un botón para el P2', 2600);
         return;
