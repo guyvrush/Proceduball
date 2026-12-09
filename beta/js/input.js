@@ -27,6 +27,13 @@ const Controls = {
     lx: { a: 0, s: 1 }, ly: { a: 1, s: 1 }, rx: { a: 2, s: 1 }, ry: { a: 3, s: 1 },
     up: { b: 12 }, down: { b: 13 }, left: { b: 14 }, right: { b: 15 },
   },
+  // Movil (mandos por Bluetooth): mismo esquema que la 3DS. R1 dispara, L1 dash, R2 navaja,
+  // L2 punetazos, abajo (A Xbox / B Switch) salta
+  MOBILE: {
+    fire: { b: 5 }, jump: { b: 0 }, dash: { b: 4 }, melee: { b: 7 }, fist: { b: 6 }, back: { b: 1 }, pause: { b: 9 }, select: { b: 8 },
+    lx: { a: 0, s: 1 }, ly: { a: 1, s: 1 }, rx: { a: 2, s: 1 }, ry: { a: 3, s: 1 },
+    up: { b: 12 }, down: { b: 13 }, left: { b: 14 }, right: { b: 15 },
+  },
   // Orden tipico de Linux (joydev / xpad) cuando el navegador no conoce el mando
   GUESS: {
     fire: [{ a: 5, p: 1 }, { a: 2, p: 1 }], jump: { b: 0 }, dash: { b: 5 }, melee: { b: 2 }, back: { b: 1 }, pause: { b: 7 }, select: { b: 6 },
@@ -70,9 +77,14 @@ const Controls = {
   bindingFor(pad) {
     try {
       const saved = JSON.parse(localStorage.getItem('burbujas.pad.' + pad.id) || 'null');
-      if (saved) return { ...(pad.mapping === 'standard' ? this.STANDARD : this.GUESS), ...saved };
+      if (saved) return { ...this.baseFor(pad), ...saved };
     } catch (e) {}
-    return pad.mapping === 'standard' ? this.STANDARD : this.GUESS;
+    return this.baseFor(pad);
+  },
+
+  baseFor(pad) {
+    if (pad.mapping !== 'standard') return this.GUESS;
+    return CFG.TOUCH ? this.MOBILE : this.STANDARD;
   },
 
   isCustom(pad) {
