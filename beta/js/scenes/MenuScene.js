@@ -12,6 +12,9 @@ class MenuScene extends Phaser.Scene {
     let reopen = false;
     try { reopen = sessionStorage.getItem('burbujas.reopenOptions') === '1'; sessionStorage.removeItem('burbujas.reopenOptions'); } catch (e) {}
     this.page = (data && data.options) || reopen ? 'options' : 'main';
+    // desde el selector de niveles: se va directo a elegir modo y se empieza en esa fase
+    this.testLevel = (data && data.testLevel) || 0;
+    if (this.testLevel) this.page = 'players';
     this.reopen = reopen;
     // la escena se reutiliza al volver de una partida: fuera lo que quedase de la vez anterior
     // (objetos ya destruidos, estado de la eleccion de personaje...)
@@ -126,7 +129,7 @@ class MenuScene extends Phaser.Scene {
   }
 
   // EMPEZAR siempre arranca en la 1-1 (en la beta, el selector de niveles lleva a cualquier fase)
-  startAt() { return 1; }
+  startAt() { return this.testLevel || 1; }
 
   isFull() {
     return this.scale.isFullscreen || (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2);
@@ -205,7 +208,8 @@ class MenuScene extends Phaser.Scene {
   }
 
   faceKey(id) { return id === 'hero' ? 'face' : id + '_face'; }
-  charLocked(id) { return this.cs.single && id !== 'hero'; }   // por ahora: IT se desbloquea mas adelante
+  // por ahora IT se desbloquea mas adelante (en el selector de niveles, para probar, todo libre)
+  charLocked(id) { return this.cs.single && id !== 'hero' && !this.testLevel; }
 
   makeCharUI() {
     const font = { fontFamily: 'Consolas, "Courier New", monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 5 };
@@ -254,6 +258,10 @@ class MenuScene extends Phaser.Scene {
       ui.add([arrow, label]);
       return { arrow, label, col: Phaser.Display.Color.HexStringToColor(col).color };
     });
+    // VOLVER (tocable y con el raton; con mando, B)
+    this.charBackBtn = this.add.text(this.RX + 150, 428, 'VOLVER', { ...font, fontSize: '15px', color: '#ffffff', strokeThickness: 4 }).setOrigin(0.5);
+    this.charBackBtn.setInteractive().on('pointerdown', () => { if (this.page === 'char' && !this.starting) { this.go(this.charBack || 'players'); Sfx.play(this, 'sfx_move'); } });
+    ui.add(this.charBackBtn);
     this.charUI = ui;
   }
 
@@ -367,6 +375,7 @@ class MenuScene extends Phaser.Scene {
         else this.startGame({ level: this.startAt() });
       }
       else if (this.sel === 1) { if (CFG.BETA) this.go('mate'); else Toast.show('COOP: próximamente', 1800); }
+      else if (this.testLevel) this.scene.start('LevelSelect');
       else this.go('main');
       return;
     }
@@ -470,6 +479,7 @@ class MenuScene extends Phaser.Scene {
     if (c.navDown) { this.sel = (this.sel + 1) % n; this.refresh(); Sfx.play(this, 'sfx_move', 0.7); }
     if ((c.navLeft || c.navRight) && ((this.page === 'options' && [0, 1].includes(this.optIds()[this.sel])) || (this.page === 'sound' && this.sel < 2))) { this.activate(c.navLeft ? -1 : 1); Sfx.play(this, 'sfx_move', 0.7); }
     if (c.confirm) this.pick();
+    if (c.back && this.page === 'players' && this.testLevel) { this.scene.start('LevelSelect'); return; }
     if (c.back && this.page !== 'main') { this.go({ mate: 'players', char: this.charBack || 'players', sound: 'options' }[this.page] || 'main'); Sfx.play(this, 'sfx_move'); }
 
     // la opcion elegida parpadea

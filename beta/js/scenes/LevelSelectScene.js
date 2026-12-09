@@ -109,10 +109,9 @@ class LevelSelectScene extends Phaser.Scene {
     const level = this.selA * this.stages + this.selS + 1;
     try { localStorage.setItem('burbujas.lastPicked', String(level)); } catch (e) { /* sin guardar */ }
     this.starting = true;
-    Music.stop();
-    Sfx.play(this, 'sfx_start');
-    this.cameras.main.flash(300, 255, 230, 120);
-    this.time.delayedCall(700, () => this.scene.start('Game', { level }));
+    Sfx.play(this, 'sfx_accept');
+    // se elige modo, compañero y personaje en el menu (como al empezar), saliendo en esta fase
+    this.time.delayedCall(150, () => this.scene.start('Menu', { testLevel: level }));
   }
 
   leave() {
