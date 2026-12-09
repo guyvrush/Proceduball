@@ -206,12 +206,13 @@ class GameScene extends Phaser.Scene {
     const W = CFG.W, H = CFG.H, OX = CFG.OX, cx = W / 2;
     const imgs = art.map((a, i) => {
       const left = i === 0;
-      const im = this.add.image(0, H / 2, a.key).setDepth(72);
-      im.setScale((H * 0.95) / im.height);
+      // apoyados en el borde de abajo: el dibujo los corta por la cintura
+      const im = this.add.image(0, H + CFG.OY, a.key).setDepth(72);
+      im.setScale(H / im.height);
       im.setFlipX(left !== a.right);                 // el de la izquierda mira a la derecha y viceversa
-      im.setOrigin(left ? 1 : 0, 0.5);
+      im.setOrigin(left ? 1 : 0, 1);
       // los punos se encuentran en el centro (con algo de solape, el puno de cada dibujo va en su borde)
-      im.meetX = cx + (left ? 1 : -1) * im.displayWidth * 0.06;
+      im.meetX = cx + (left ? 1 : -1) * im.displayWidth * (a.key.startsWith('bump_') ? 0.01 : 0.06);
       im.outX = left ? -OX - 20 : W + OX + 20;
       im.x = im.outX;
       return im;
