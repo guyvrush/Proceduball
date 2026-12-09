@@ -28,7 +28,7 @@ class GameScene extends Phaser.Scene {
   makePlayer(i, d) {
     const p = { x: CFG.W / 2, inv: 0, hurt: 0, face: 1, poseT: 0, walkDist: 0, moving: false, aimIdx: null, shotIdx: null,
       h: 0, vy: 0, vx: 0, air: false, land: 0, flashT: 0, flashX: 0, flashY: 0, dashT: -1, dashCd: 0, dashDir: 1, slashT: 0, slashCd: 0, fistT: 0, fistCd: 0, comboT: 0, fistStep: 0, fistEl: 0, comboNext: 0, fistDir: 1,
-      idx: i, cpu: d.type === 'cpu', char: CFG.CHARS[d.char] ? d.char : 'hero', shot: null, hearts: CFG.LIVES, continues: CFG.CONTINUES, score: 0, downT: 0, out: false,
+      idx: i, cpu: d.type === 'cpu', remote: d.type === 'remote', char: CFG.CHARS[d.char] ? d.char : 'hero', shot: null, hearts: CFG.LIVES, continues: CFG.CONTINUES, score: 0, downT: 0, out: false,
       color: CFG.PLAYER_COLORS[i], tint: CFG.PLAYER_TINTS[i], slashHits: new Set(), fistHits: new Set(), c: null };
     // Al andar el jugador son dos capas: piernas (ciclo de pasos) y torso
     // (apuntando o no). Quieto, saltando, etc. es un unico sprite.
@@ -122,7 +122,15 @@ class GameScene extends Phaser.Scene {
     Controls.attach(this);
     // en el coop del movil se juega con mandos: sin controles tactiles en pantalla
     if (this.sound.locked && CFG.TOUCH) Toast.show('Toca la pantalla para activar el sonido', 3000);
-    Touch.setMode(this.pdefs.filter((d) => d.type !== 'cpu').length > 1 ? 'pads' : 'game');
+    Touch.setMode(this.pdefs.filter((d) => d.type === 'human').length > 1 ? 'pads' : 'game');
+    // en red: el invitado ve esta partida en directo; si se va, su personaje pasa a la CPU
+    if (this.pdefs.some((d) => d.type === 'remote')) {
+      if (!Net.call) Net.startStream();
+      Net.onLost = () => {
+        for (const p of this.players) if (p.remote) { p.remote = false; p.cpu = true; }
+        Toast.show('Se ha desconectado ' + (Net.remoteName || 'el invitado') + ': ahora juega la CPU', 3000);
+      };
+    }
     this.events.once('shutdown', () => Touch.setPaused(false));
     // Fondo del acto (pantalla completa) y sus trabajadores
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);   // franjas extra: arriba/abajo (16:10) o a los lados (movil)
@@ -600,9 +608,11 @@ class GameScene extends Phaser.Scene {
   update(time, delta) {
     const dt = Math.min(delta, 34) / 1000;
     // mandos: uno por jugador humano (con un solo humano, todo controla al P1, como siempre)
-    const humans = this.players.filter((p) => !p.cpu);
+    const humans = this.players.filter((p) => !p.cpu && !p.remote);
     const cs = humans.length > 1 ? Controls.pollPlayers(humans.length) : [Controls.poll()];
     humans.forEach((p, i) => { p.c = cs[i]; });
+    for (const p of this.players) if (p.remote) p.c = Net.take();
+    const pcs = this.players.filter((p) => !p.cpu).map((p) => p.c || {});   // mandos de personas (locales y en red)
     const c = { ...cs[0] };
     for (const o of cs.slice(1)) for (const k of ['pause', 'confirm', 'quit', 'fire', 'jump', 'dash', 'melee']) c[k] = c[k] || o[k];
 
@@ -658,15 +668,15 @@ class GameScene extends Phaser.Scene {
 
     // la pausa es de quien la pone: solo ese jugador la maneja y la quita con su mando; la
     // pantalla tactil puede siempre
-    let pc = c;
+    let pc = {}, justPaused = false;
     if (!this.paused) {
-      const k = cs.findIndex((x) => x.pause);
-      if (k >= 0) { this.pauseOwner = k; this.setPaused(true); }
+      const k = pcs.findIndex((x) => x.pause);
+      if (k >= 0) { this.pauseOwner = k; this.setPaused(true); justPaused = true; }
     } else {
-      pc = cs[this.pauseOwner] || cs[0];
-      if (pc.pause || cs.some((x) => x.touchPause)) { this.setPaused(false); pc = {}; }
+      pc = pcs[this.pauseOwner] || pcs[0];
+      if (pc.pause || pcs.some((x) => x.touchPause)) { this.setPaused(false); pc = {}; }
     }
-    if (this.paused && !c.pause) {
+    if (this.paused && !justPaused) {
       const c = pc;
       const n = this.pauseItems().length;
       if (c.navUp) { this.pauseSel = (this.pauseSel + n - 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }

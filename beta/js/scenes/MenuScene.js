@@ -19,7 +19,8 @@ class MenuScene extends Phaser.Scene {
     // la escena se reutiliza al volver de una partida: fuera lo que quedase de la vez anterior
     // (objetos ya destruidos, estado de la eleccion de personaje...)
     Object.assign(this, { starting: false, charUI: null, charFaces: null, charCursors: null, badge: null, recordText: null,
-      coopOn: false, coopT: 0, cs: null, pending: null, sel: 0 });
+      coopOn: false, coopT: 0, cs: null, pending: null, sel: 0, netOpen: false });
+    if (Net.role) Net.close(true);        // vuelta al menu: la partida en red se acaba
   }
 
   create() {
@@ -145,7 +146,7 @@ class MenuScene extends Phaser.Scene {
       return ['EMPEZAR', 'OPCIONES', 'SALIR'];
     }
     if (this.page === 'players') return ['SINGLE PLAYER', CFG.BETA ? 'COOP' : 'COOP (BLOQUEADO)', 'VOLVER'];
-    if (this.page === 'mate') return ['1 JUGADOR + CPU', '2 JUGADORES', 'VOLVER'];
+    if (this.page === 'mate') return ['1 JUGADOR + CPU', '2 JUGADORES', 'INALÁMBRICO', 'VOLVER'];
     if (this.page === 'sound') return ['MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'VOLVER'];
     if (this.page === 'char') return [];
     if (this.page === 'char_old') return [...Object.values(CFG.CHARS).map((c) => (this.pending && this.pending.players.length > 1 ? 'P1: ' : '') + c.name), 'VOLVER'];
@@ -175,10 +176,10 @@ class MenuScene extends Phaser.Scene {
       t.setText(list[i] ? (i === this.sel ? '▶ ' + list[i] + ' ◀' : list[i]) : '');
       t.setColor(locked ? '#7a7f8c' : i === this.sel ? '#ffd23f' : '#ffffff');
       t.setFontSize(this.page === 'main' ? 28 : this.page === 'options' && list.length > 5 ? 19 : 22);
-      t.setY(this.page === 'options' ? (list.length > 5 ? 283 + i * 24 : 296 + i * 34) : this.page === 'mate' ? 296 + i * 48 : 300 + i * 40);
+      t.setY(this.page === 'options' ? (list.length > 5 ? 283 + i * 24 : 296 + i * 34) : this.page === 'mate' ? 290 + i * 40 : 300 + i * 40);
     });
     const hint = this.page === 'mate';
-    this.itemHint.setText(hint ? (Touch.enabled ? 'con 2 mandos conectados' : 'pulsa un botón en el mando') : '').setY(296 + 48 + 24);
+    this.itemHint.setText(hint ? (Touch.enabled ? 'con 2 mandos conectados' : 'pulsa un botón en el mando') : '').setY(290 + 40 + 21);
     if (this.charUI) this.charUI.setVisible(this.page === 'char');
     if (this.recordText) this.recordText.setVisible(this.page !== 'char');
   }
@@ -203,6 +204,7 @@ class MenuScene extends Phaser.Scene {
   // player IT es un desbloqueable: en blanco y negro con un candado.
   // ------------------------------------------------------------------------------------------
   charStart() {
+    if (Net.role === 'host' && !(this.pending && this.pending.players.some((p) => p.type === 'remote'))) Net.close(true);
     const ids = Object.keys(CFG.CHARS);
     const humans = this.pending.players.filter((p) => p.type === 'human').length;
     this.cs = { ids, humans, sel: [0, Math.min(1, ids.length - 1)], lock: [null, null], single: this.pending.players.length === 1 };
@@ -401,7 +403,8 @@ class MenuScene extends Phaser.Scene {
       if (this.sel < 2) {
         this.pending = { level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: this.sel === 0 ? 'cpu' : 'human' }] };
         this.charBack = 'mate'; this.go('char');
-      } else this.go('players');
+      } else if (this.sel === 2) this.openNet();
+      else this.go('players');
       return;
     }
     if (this.page === 'sound') {
@@ -453,6 +456,23 @@ class MenuScene extends Phaser.Scene {
     this.refresh();
   }
 
+  // Coop inalambrico: el anfitrion sigue a elegir personaje (el invitado se lleva el otro);
+  // el invitado pasa a ver la partida del anfitrion
+  openNet() {
+    this.netOpen = true;
+    NetUI.open(this, (role) => {
+      this.netOpen = false;
+      if (role === 'host') {
+        Net.onLost = () => Toast.show('Se ha desconectado ' + (Net.remoteName || 'el invitado'), 2500);
+        this.pending = { level: this.startAt(), mode: 'coop', players: [{ type: 'human' }, { type: 'remote' }] };
+        this.charBack = 'mate'; this.go('char');
+      } else if (role === 'guest') {
+        Net.onLost = () => { const g = window.game; Toast.show('Partida terminada', 2500); g.scene.getScenes(true).forEach((s) => s.scene.start('Menu')); };
+        this.scene.start('NetGuest');
+      }
+    });
+  }
+
   // jingle de arcade, destello y a jugar
   startGame(data) {
     this.starting = true;
@@ -480,6 +500,7 @@ class MenuScene extends Phaser.Scene {
         im.y = im.baseY + Math.sin(t * f.sp + f.i * 2.3) * f.amp;
       }
     }
+    if (this.netOpen) return;
     if (this.page === 'char' && !this.starting) { this.charUpdate(time); return; }
     const c = Controls.poll();
     WindowSize.handle(this, c);

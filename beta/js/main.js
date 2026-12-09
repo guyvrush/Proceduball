@@ -10,7 +10,7 @@ window.game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, MenuScene, PadSetupScene, LevelSelectScene, GameScene],
+  scene: [BootScene, MenuScene, PadSetupScene, LevelSelectScene, GameScene, NetGuestScene],
 });
 
 // El movil puede tardar en dar el tamano real de la pantalla (al girarlo, al abrir como app o al

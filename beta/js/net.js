@@ -1,0 +1,286 @@
+// Coop inalambrico entre dos dispositivos (beta).
+//
+// El anfitrion juega la partida de verdad y le manda al invitado la imagen y el sonido del
+// juego en directo (como una videollamada). El invitado solo manda sus botones. Asi todo lo
+// que pasa (bolas, jefes, trampas, menus) se ve igual en los dos sin duplicar la logica.
+//
+// Para encontrarse se usa un codigo de 4 letras y el servidor publico gratuito de PeerJS; una
+// vez conectados, los dos dispositivos hablan directamente entre ellos (WebRTC).
+const Net = {
+  LIB: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+  PREFIX: 'proceduball-b-',
+  ALPHA: 'ABCDEFGHJKLMNPQRSTUVWXYZ',     // sin I ni O, que se confunden con 1 y 0
+  role: null,          // 'host' | 'guest' | null
+  peer: null, conn: null, call: null,
+  code: '', remoteName: '',
+  inState: {}, inEdges: {},
+  onLost: null,
+
+  name() {
+    try { return localStorage.getItem('burbujas.netName') || ''; } catch (e) { return ''; }
+  },
+  setName(n) { try { localStorage.setItem('burbujas.netName', n); } catch (e) {} },
+
+  loadLib() {
+    if (window.Peer) return Promise.resolve();
+    if (this._libP) return this._libP;
+    this._libP = new Promise((ok, ko) => {
+      const s = document.createElement('script');
+      s.src = this.LIB; s.onload = ok; s.onerror = () => { this._libP = null; ko(new Error('sin conexión')); };
+      document.head.appendChild(s);
+    });
+    return this._libP;
+  },
+
+  close(notify) {
+    try { if (notify && this.conn && this.conn.open) this.conn.send({ t: 'end' }); } catch (e) {}
+    try { if (this.call) this.call.close(); } catch (e) {}
+    try { if (this.conn) this.conn.close(); } catch (e) {}
+    try { if (this.peer) this.peer.destroy(); } catch (e) {}
+    Object.assign(this, { role: null, peer: null, conn: null, call: null, code: '', inState: {}, inEdges: {} });
+    NetUI.video(null);
+  },
+
+  // ---------------- anfitrion ----------------
+  async host(status) {
+    await this.loadLib();
+    const tryOpen = (left) => {
+      this.code = Array.from({ length: 4 }, () => this.ALPHA[Math.floor(Math.random() * this.ALPHA.length)]).join('');
+      const peer = new Peer(this.PREFIX + this.code, { debug: 0 });
+      this.peer = peer;
+      peer.on('open', () => { this.role = 'host'; status('code', this.code); });
+      peer.on('error', (e) => {
+        if (e.type === 'unavailable-id' && left > 0) { peer.destroy(); tryOpen(left - 1); }
+        else status('error', e.type === 'network' || e.type === 'server-error' ? 'No hay conexión con el servidor' : 'Error: ' + e.type);
+      });
+      peer.on('connection', (conn) => {
+        if (this.conn) { conn.close(); return; }          // solo un invitado
+        this.conn = conn;
+        conn.on('open', () => {
+          conn.send({ t: 'hi', name: this.name() || 'Anfitrión' });
+        });
+        conn.on('data', (m) => this.onData(m, status));
+        conn.on('close', () => this.lost());
+      });
+    };
+    tryOpen(5);
+  },
+
+  // emite la imagen del juego (y su sonido) al invitado
+  startStream() {
+    const canvas = window.game && window.game.canvas;
+    if (!canvas || !canvas.captureStream || !this.conn) return false;
+    const stream = canvas.captureStream(30);
+    try {
+      const snd = window.game.sound;
+      if (snd.context && snd.masterVolumeNode) {
+        const dest = snd.context.createMediaStreamDestination();
+        snd.masterVolumeNode.connect(dest);
+        dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      }
+    } catch (e) { /* sin sonido para el invitado */ }
+    stream.getVideoTracks().forEach((t) => { try { t.contentHint = 'detail'; } catch (e) {} });   // pixel art: nitidez antes que fluidez
+    this.call = this.peer.call(this.conn.peer, stream);
+    // mas calidad de imagen que la de una videollamada normal
+    setTimeout(() => {
+      try {
+        const pc = this.call && this.call.peerConnection;
+        if (!pc) return;
+        for (const sd of pc.getSenders()) {
+          if (!sd.track || sd.track.kind !== 'video') continue;
+          const prm = sd.getParameters();
+          prm.encodings = prm.encodings && prm.encodings.length ? prm.encodings : [{}];
+          prm.encodings[0].maxBitrate = 4000000;
+          prm.degradationPreference = 'maintain-resolution';
+          sd.setParameters(prm).catch(() => {});
+        }
+      } catch (e) { /* valores por defecto */ }
+    }, 800);
+    return true;
+  },
+
+  // botones del invitado: lo mantenido se sobrescribe, lo pulsado se acumula hasta leerlo
+  EDGES: ['fire', 'jump', 'dash', 'melee', 'fist', 'pause', 'confirm', 'back', 'quit', 'navUp', 'navDown', 'navLeft', 'navRight', 'touchPause'],
+  take() {
+    const c = { ...this.inState, ...this.inEdges };
+    this.inEdges = {};
+    return c;
+  },
+
+  // ---------------- invitado ----------------
+  async join(code, status) {
+    await this.loadLib();
+    const peer = new Peer({ debug: 0 });
+    this.peer = peer;
+    this.code = code;
+    peer.on('error', (e) => status('error', e.type === 'peer-unavailable' ? 'No hay ninguna partida con el código ' + code : e.type === 'network' || e.type === 'server-error' ? 'No hay conexión con el servidor' : 'Error: ' + e.type));
+    peer.on('open', () => {
+      const conn = peer.connect(this.PREFIX + code, { serialization: 'json' });
+      this.conn = conn;
+      conn.on('open', () => { this.role = 'guest'; conn.send({ t: 'hi', name: this.name() || 'Invitado' }); });
+      conn.on('data', (m) => this.onData(m, status));
+      conn.on('close', () => this.lost());
+    });
+    peer.on('call', (call) => {
+      this.call = call;
+      call.answer();
+      call.on('stream', (s) => { NetUI.video(s); status('playing'); });
+    });
+  },
+
+  send(m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) {} },
+
+  onData(m, status) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'hi') { this.remoteName = String(m.name || '').slice(0, 16); status('connected', this.remoteName); }
+    else if (m.t === 'in' && this.role === 'host') {
+      const c = m.c || {};
+      this.inState = { move: c.move || 0, aim: c.aim || null, stance: !!c.stance, kAim: c.kAim || 0 };
+      for (const k of this.EDGES) if (c[k]) this.inEdges[k] = true;
+    } else if (m.t === 'end') this.lost();
+  },
+
+  lost() {
+    if (!this.role && !this.conn) return;
+    const was = this.role;
+    const cb = this.onLost;
+    this.close();
+    if (cb) cb(was);
+  },
+};
+
+// Ventana del modo inalambrico (HTML por encima del juego) y video del invitado
+const NetUI = {
+  el: null,
+  open(scene, onDone) {
+    this.close();
+    const d = document.createElement('div');
+    d.id = 'netui';
+    d.innerHTML = `
+      <style>
+        #netui{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(5,6,12,.72);font-family:Consolas,"Courier New",monospace;color:#fff}
+        #netui .box{background:#191c2b;border:3px solid #ffd23f;border-radius:14px;padding:18px 22px;min-width:300px;max-width:90vw;text-align:center}
+        #netui h2{margin:0 0 10px;color:#ffd23f;font-size:20px}
+        #netui button{display:block;width:100%;margin:8px 0;padding:10px;font:bold 17px Consolas,monospace;color:#111;background:#ffd23f;border:0;border-radius:8px}
+        #netui button.sec{background:#3a3f55;color:#fff}
+        #netui input{width:100%;box-sizing:border-box;padding:9px;font:bold 22px Consolas,monospace;text-align:center;letter-spacing:6px;text-transform:uppercase;border-radius:8px;border:2px solid #555;background:#0e1018;color:#fff}
+        #netui .code{font-size:46px;letter-spacing:10px;color:#3bd6c6;margin:6px 0}
+        #netui .msg{font-size:14px;color:#c4ccd8;margin:8px 0;white-space:pre-line}
+      </style>
+      <div class="box"><h2>COOP INALÁMBRICO</h2><div id="netBody"></div></div>`;
+    document.body.appendChild(d);
+    this.el = d;
+    this.scene = scene;
+    this.onDone = onDone;
+    this.home();
+  },
+  body(html) { const b = document.getElementById('netBody'); if (b) b.innerHTML = html; return b; },
+  btn(id, fn) { const b = document.getElementById(id); if (b) b.onclick = (e) => { e.preventDefault(); fn(); }; },
+
+  home() {
+    const nm = Net.name();
+    this.body(`
+      <div class="msg">Tu nombre (lo verá el otro jugador)</div>
+      <input id="netName" maxlength="12" value="${nm.replace(/"/g, '')}" style="letter-spacing:1px;font-size:18px;text-transform:none">
+      <button id="netHost">CREAR PARTIDA</button>
+      <button id="netJoin">UNIRSE CON CÓDIGO</button>
+      <button id="netCancel" class="sec">VOLVER</button>
+      <div class="msg">Los dos dispositivos necesitan internet.</div>`);
+    const save = () => { const v = (document.getElementById('netName').value || '').trim().slice(0, 12); if (v) Net.setName(v); };
+    this.btn('netHost', () => { save(); this.hosting(); });
+    this.btn('netJoin', () => { save(); this.joining(); });
+    this.btn('netCancel', () => this.cancel());
+  },
+
+  hosting() {
+    this.body(`<div class="msg">Creando partida…</div><button id="netCancel" class="sec">CANCELAR</button>`);
+    this.btn('netCancel', () => this.cancel());
+    Net.host((st, v) => {
+      if (st === 'code') {
+        this.body(`<div class="msg">Dile al otro jugador que entre en<br>COOP › INALÁMBRICO › UNIRSE<br>y escriba este código:</div>
+          <div class="code">${v}</div><div class="msg">Esperando…</div><button id="netCancel" class="sec">CANCELAR</button>`);
+        this.btn('netCancel', () => this.cancel());
+      } else if (st === 'connected') {
+        this.body(`<div class="msg">Conectado con</div><div class="code" style="font-size:28px;letter-spacing:2px">${this.esc(v)}</div>`);
+        setTimeout(() => { const cb = this.onDone; this.close(); if (cb) cb('host'); }, 900);
+      } else if (st === 'error') this.fail(v);
+    }).catch(() => this.fail('No se pudo cargar la conexión (¿sin internet?)'));
+  },
+
+  joining() {
+    this.body(`<div class="msg">Código de la partida</div><input id="netCode" maxlength="4" autocomplete="off" autocapitalize="characters">
+      <button id="netGo">UNIRSE</button><button id="netCancel" class="sec">VOLVER</button>`);
+    const inp = document.getElementById('netCode');
+    setTimeout(() => inp && inp.focus(), 50);
+    this.btn('netCancel', () => this.home());
+    this.btn('netGo', () => {
+      const code = (inp.value || '').toUpperCase().replace(/[^A-Z]/g, '');
+      if (code.length !== 4) return;
+      // se prepara ya el video con este toque, para que luego pueda sonar
+      NetUI.prepareVideo();
+      this.body(`<div class="msg">Conectando con ${code}…</div><button id="netCancel" class="sec">CANCELAR</button>`);
+      this.btn('netCancel', () => this.cancel());
+      Net.join(code, (st, v) => {
+        if (st === 'connected') this.body(`<div class="msg">Conectado con</div><div class="code" style="font-size:28px;letter-spacing:2px">${this.esc(v)}</div><div class="msg">Esperando a que ${this.esc(v)} empiece la partida…</div><button id="netCancel" class="sec">SALIR</button>`), this.btn('netCancel', () => this.cancel());
+        else if (st === 'playing') { const cb = this.onDone; this.close(); if (cb) cb('guest'); }
+        else if (st === 'error') this.fail(v);
+      }).catch(() => this.fail('No se pudo cargar la conexión (¿sin internet?)'));
+    });
+  },
+
+  fail(msg) {
+    Net.close();
+    this.body(`<div class="msg">${this.esc(msg)}</div><button id="netBack">VOLVER</button>`);
+    this.btn('netBack', () => this.home());
+  },
+  cancel() { Net.close(); const cb = this.onDone; this.close(); if (cb) cb(null); },
+  close() { if (this.el) this.el.remove(); this.el = null; },
+  esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },
+
+  // video a pantalla completa en el invitado (debajo de los controles tactiles)
+  prepareVideo() {
+    let v = document.getElementById('netVideo');
+    if (!v) {
+      v = document.createElement('video');
+      v.id = 'netVideo';
+      v.setAttribute('playsinline', ''); v.autoplay = true;
+      v.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:5;display:none';
+      document.body.appendChild(v);
+    }
+    try { v.play().catch(() => {}); } catch (e) {}
+    return v;
+  },
+  video(stream) {
+    const v = stream ? this.prepareVideo() : document.getElementById('netVideo');
+    if (!v) return;
+    if (!stream) { v.srcObject = null; v.style.display = 'none'; return; }
+    v.srcObject = stream;
+    v.style.display = 'block';
+    v.play().catch(() => {
+      // sin permiso para sonar: el primer toque lo arranca
+      v.muted = true; v.play().catch(() => {});
+      const go = () => { v.muted = false; v.play().catch(() => {}); document.removeEventListener('pointerdown', go); };
+      document.addEventListener('pointerdown', go);
+    });
+  },
+};
+
+// Escena del invitado: no dibuja nada (se ve el video del anfitrion), solo manda los botones
+class NetGuestScene extends Phaser.Scene {
+  constructor() { super('NetGuest'); }
+  create() {
+    Controls.attach(this);
+    Music.stop();
+    Touch.setMode('game');
+    Touch.setPaused(false);
+    this.cameras.main.setBackgroundColor('#000000');
+  }
+  update() {
+    const c = Controls.poll();
+    Net.send({ t: 'in', c: {
+      move: c.move, aim: c.aim, stance: c.stance, kAim: c.kAim,
+      fire: c.fire, jump: c.jump, dash: c.dash, melee: c.melee, fist: c.fist, pause: c.pause, confirm: c.confirm,
+      back: c.back, quit: c.quit, navUp: c.navUp, navDown: c.navDown, navLeft: c.navLeft, navRight: c.navRight, touchPause: c.touchPause,
+    } });
+  }
+}
