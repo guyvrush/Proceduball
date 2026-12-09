@@ -163,6 +163,7 @@ const Controls = {
     let confirm = !!(p.Enter || p.NumpadEnter || p.Space || p.Mouse0);
     let back = !!(p.Escape || p.Backspace);
     let pause = !!p.KeyP;
+    let touchPause = false;   // pausa pedida desde la pantalla tactil (manda siempre)
     let fullscreen = !!p.KeyF;
     const winSize = (p.KeyV || p.Equal || p.NumpadAdd || p.BracketRight) ? 1 : (p.Minus || p.NumpadSubtract || p.Slash) ? -1 : 0;
     let navUp = !!(p.ArrowUp || p.KeyW);
@@ -223,7 +224,7 @@ const Controls = {
       if (t.dash) dash = true;
       if (t.melee) melee = true;
       if (t.fist) fist = true;
-      if (t.pause) pause = true;
+      if (t.pause) { pause = true; touchPause = true; }
       if (t.back) { back = true; touchBack = true; }
       if (t.fire || t.jump || t.dash || t.melee) confirm = true;
       if (t.tap) confirm = true;
@@ -234,6 +235,7 @@ const Controls = {
       aim,            // {x, y} del stick derecho o null
       stance,         // teclado: plantado apuntando
       kAim,           // teclado: -1 / 0 / 1
+      touchPause,
       fire,           // pulsado en este frame
       jump,
       dash,

@@ -636,8 +636,18 @@ class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (c.pause) this.setPaused(!this.paused);
-    else if (this.paused) {
+    // la pausa es de quien la pone: solo ese jugador la maneja y la quita con su mando; la
+    // pantalla tactil puede siempre
+    let pc = c;
+    if (!this.paused) {
+      const k = cs.findIndex((x) => x.pause);
+      if (k >= 0) { this.pauseOwner = k; this.setPaused(true); }
+    } else {
+      pc = cs[this.pauseOwner] || cs[0];
+      if (pc.pause || cs.some((x) => x.touchPause)) { this.setPaused(false); pc = {}; }
+    }
+    if (this.paused && !c.pause) {
+      const c = pc;
       const n = this.pauseItems().length;
       if (c.navUp) { this.pauseSel = (this.pauseSel + n - 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
       if (c.navDown) { this.pauseSel = (this.pauseSel + 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }

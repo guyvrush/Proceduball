@@ -289,7 +289,8 @@ class MenuScene extends Phaser.Scene {
     for (let k = 0; k < cs.humans; k++) {
       const c = ctl[k];
       if (cs.lock[k] === null) {
-        if (c.navLeft || c.navRight) { cs.sel[k] = (cs.sel[k] + (c.navLeft ? n - 1 : 1)) % n; Sfx.play(this, 'sfx_move', 0.7); }
+        if (c.navLeft || c.navRight) { const to = Phaser.Math.Clamp(cs.sel[k] + (c.navLeft ? -1 : 1), 0, n - 1);   // con tope, sin dar la vuelta
+          if (to !== cs.sel[k]) { cs.sel[k] = to; Sfx.play(this, 'sfx_move', 0.7); } }
         if (c.confirm) this.charAccept(k);
         else if (c.back && k === 0) { this.go(this.charBack || 'players'); Sfx.play(this, 'sfx_move'); return; }
       } else if (c.back) { cs.lock[k] = null; Sfx.play(this, 'sfx_move'); }
