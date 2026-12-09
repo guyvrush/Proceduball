@@ -13,8 +13,10 @@ const CFG = {
   // no tengan personaje propio (el P1 sin tinte)
   // personajes: mismas mecanicas, distinto aspecto (texturas con prefijo, salvo el prota)
   CHARS: {
-    hero: { name: 'PROTA', trail: 0xffffff },
-    jedi: { name: 'IT', trail: 0x7fd4ff, overlap: 9, sfxSlash: 'sfx_saber', sfxDashSlash: 'sfx_saber2', sfxSlashVol: 0.4 },   // piernas con faldones algo mas grandes: el torso las solapa mas
+    hero: { bump: { key: 'bump_hero', fallback: 'menu_w_hero2', right: true }, name: 'PROTA', trail: 0xffffff },
+    // bump: arte de la transicion entre fases del coop (choque de punos). key: imagen definitiva
+    // (aun por hacer), fallback: la del menu mientras tanto; right: si en el dibujo mira a la derecha
+    jedi: { bump: { key: 'bump_jedi', fallback: 'menu_w_it', right: false }, name: 'IT', trail: 0x7fd4ff, overlap: 9, sfxSlash: 'sfx_saber', sfxDashSlash: 'sfx_saber2', sfxSlashVol: 0.4 },   // piernas con faldones algo mas grandes: el torso las solapa mas
   },
   PLAYER_COLORS: ['#ffd23f', '#5fd7ff', '#ff7ab6', '#7dff7a'],
   PLAYER_TINTS: [null, 0x9fd8ff, 0xffb0d0, 0xb8ffb0],

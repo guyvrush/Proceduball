@@ -189,6 +189,58 @@ class GameScene extends Phaser.Scene {
   // --------------------------------------------------------------------------
   // Niveles
   // --------------------------------------------------------------------------
+  // Paso de fase. En el coop: transicion de choque de punos. El J1 entra por la izquierda y el
+  // J2 por la derecha; al chocar, impacto y la pantalla a blanco con los dos en silueta gris;
+  // se separan y salen, se prepara la fase siguiente detras del blanco y el blanco se desvanece.
+  nextLevel() {
+    const two = this.players.length > 1 ? this.players.slice(0, 2) : null;
+    const art = two && two.map((p) => {
+      const b = CFG.CHARS[p.char].bump;
+      const key = this.textures.exists(b.key) ? b.key : b.fallback;
+      return this.textures.exists(key) ? { key, right: b.right } : null;
+    });
+    if (!art || art.some((a) => !a)) { this.level++; this.startLevel(); return; }
+    this.bumpLock = true;
+    const W = CFG.W, H = CFG.H, OX = CFG.OX, cx = W / 2;
+    const imgs = art.map((a, i) => {
+      const left = i === 0;
+      const im = this.add.image(0, H / 2, a.key).setDepth(72);
+      im.setScale((H * 0.95) / im.height);
+      im.setFlipX(left !== a.right);                 // el de la izquierda mira a la derecha y viceversa
+      im.setOrigin(left ? 1 : 0, 0.5);
+      // los punos se encuentran en el centro (con algo de solape, el puno de cada dibujo va en su borde)
+      im.meetX = cx + (left ? 1 : -1) * im.displayWidth * 0.06;
+      im.outX = left ? -OX - 20 : W + OX + 20;
+      im.x = im.outX;
+      return im;
+    });
+    const white = this.add.rectangle(cx, H / 2, W + 2 * OX + 40, H + 2 * CFG.OY + 40, 0xffffff, 1).setDepth(71).setAlpha(0);
+    const burst = this.add.graphics().setDepth(73).setPosition(cx, H / 2);
+    this.tweens.add({ targets: imgs, x: (t, k, v, i) => imgs[i].meetX, duration: 520, ease: 'Cubic.easeIn' });
+    this.time.delayedCall(520, () => {
+      // impacto: destello blanco, siluetas grises, estallido y temblor
+      white.setAlpha(1);
+      imgs.forEach((im) => im.setTintFill(0x8c8c98));
+      this.cameras.main.shake(260, 0.012);
+      Controls.rumble(220, 0.6, 1);
+      Sfx.play(this, 'sfx_pop', 1);
+      Sfx.play(this, 'sfx_hurt', 0.5);
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2, r0 = 30, r1 = 140 + (k % 2) * 70;
+        burst.lineStyle(k % 2 ? 6 : 10, 0x8c8c98, 1).lineBetween(Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * r1, Math.sin(a) * r1);
+      }
+      this.tweens.add({ targets: burst, alpha: 0, scale: 1.15, duration: 380 });
+      // detras del blanco ya se prepara la fase siguiente
+      this.level++;
+      this.startLevel();
+      this.tweens.add({ targets: imgs, x: (t, k, v, i) => imgs[i].outX, delay: 260, duration: 560, ease: 'Cubic.easeIn' });
+      this.tweens.add({
+        targets: white, alpha: 0, delay: 700, duration: 520, ease: 'Sine.easeIn',
+        onComplete: () => { imgs.forEach((im) => im.destroy()); white.destroy(); burst.destroy(); this.bumpLock = false; },
+      });
+    });
+  }
+
   startLevel() {
     this.clearFires();
     for (const it of this.items || []) it.spr.destroy();
@@ -591,6 +643,7 @@ class GameScene extends Phaser.Scene {
       if (this.scene.isActive() === false) return;
     }
     if (this.paused) { this.draw(time); return; }
+    if (this.bumpLock) { this.draw(time); return; }     // transicion de choque de punos en marcha
 
     if (this.bannerTime !== Infinity) {
       this.bannerTime -= dt;
@@ -604,7 +657,7 @@ class GameScene extends Phaser.Scene {
       this.timer -= dt;
       if (this.boss) this.updateBoss(dt, time);
       if (this.enemies.length) this.updateEnemies(dt, time);   // los minions reventando
-      if (this.timer <= 0) { this.level++; this.startLevel(); }
+      if (this.timer <= 0) this.nextLevel();
       this.draw(time);
       return;
     }
