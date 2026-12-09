@@ -34,7 +34,7 @@ class BootScene extends Phaser.Scene {
     this.load.on('progress', (v) => t.setText('CARGANDO... ' + Math.round(v * 100) + '%'));
     for (const k of SPRITES) this.load.image(k, 'assets/sprites/' + k + '.png' + v);
     for (const k of ['music_menu', 'music_level', 'music_boss', 'sfx_radio']) this.load.audio(k, 'assets/audio/' + k + '.mp3' + v);
-    for (const k of ['sfx_shot', 'sfx_pop', 'sfx_fire', 'sfx_move', 'sfx_accept', 'sfx_start', 'sfx_hurt', 'sfx_heart', 'sfx_dash', 'sfx_slash', 'sfx_saber', 'sfx_saber2']) this.load.audio(k, 'assets/audio/' + k + '.wav' + v);
+    for (const k of ['sfx_shot', 'sfx_pop', 'sfx_fire', 'sfx_move', 'sfx_accept', 'sfx_start', 'sfx_hurt', 'sfx_heart', 'sfx_dash', 'sfx_slash', 'sfx_saber', 'sfx_saber2', 'sfx_force', 'sfx_force2']) this.load.audio(k, 'assets/audio/' + k + '.wav' + v);
   }
 
   create() {

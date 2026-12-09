@@ -748,7 +748,9 @@ class GameScene extends Phaser.Scene {
       p.face = p.fistDir;
       p.fistHits = new Set();
       p.comboT = 0; p.poseT = 0;
-      Sfx.play(this, 'sfx_slash', p.fistStep === 3 ? 0.7 : 0.45);
+      const chs = CFG.CHARS[p.char];
+      if (chs.sfxFist) Sfx.play(this, p.fistStep === 3 ? chs.sfxFist2 : chs.sfxFist, (p.fistStep === 3 ? 0.7 : 0.5) * (chs.sfxFistVol || 1));
+      else Sfx.play(this, 'sfx_slash', p.fistStep === 3 ? 0.7 : 0.45);
     }
 
     // Dash: carrerilla y deslizarse por el suelo (no se apunta, ni salta, ni dispara)
