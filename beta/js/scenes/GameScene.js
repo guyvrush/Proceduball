@@ -189,11 +189,13 @@ class GameScene extends Phaser.Scene {
   // --------------------------------------------------------------------------
   // Niveles
   // --------------------------------------------------------------------------
-  // Paso de fase. En el coop: transicion de choque de punos. El J1 entra por la izquierda y el
+  // Paso de fase. En el coop, al pasar de un acto al siguiente: transicion de choque de punos. El J1 entra por la izquierda y el
   // J2 por la derecha; al chocar, impacto y la pantalla a blanco con los dos en silueta gris;
   // se separan y salen, se prepara la fase siguiente detras del blanco y el blanco se desvanece.
   nextLevel() {
-    const two = this.players.length > 1 ? this.players.slice(0, 2) : null;
+    // solo al cambiar de acto (tras ganar al jefe), para darle valor; entre fases normales no
+    const actEnd = actOf(this.level + 1) !== actOf(this.level);
+    const two = this.players.length > 1 && actEnd ? this.players.slice(0, 2) : null;
     const art = two && two.map((p) => {
       const b = CFG.CHARS[p.char].bump;
       const key = this.textures.exists(b.key) ? b.key : b.fallback;
