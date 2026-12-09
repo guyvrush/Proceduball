@@ -53,7 +53,7 @@ SPR += ['legs%d' % i for i in range(8)] + ['torw']
 for v in range(5):
     for p in ['sit', 'lean', 'arms', 'fist']:
         SPR.append('wf%d_%s' % (v, p))
-SPR = sorted(set(SPR) - {'menu_bg', 'logo'})
+SPR = sorted(n for n in set(SPR) - {'menu_bg', 'logo'} if not n.startswith(('menu_w_', 'bump_')))   # arte solo de la web
 
 os.makedirs(os.path.join(DST, 'img'), exist_ok=True)
 os.makedirs(os.path.join(DST, 'snd'), exist_ok=True)
@@ -205,6 +205,44 @@ for k in SPR:
                             ('bg_act2_arc', arcade_key() if os.path.exists(os.path.join(ART, 'act2_arcade_key.png')) else arcade_full())):
             mg = 14 if name == 'bg_act2_arc' else 8     # mas margen a la capa mas honda
             save(name, mirror_side(mirror_ext(layer, e, 0), mg), sc, e, mg)
+    if k == 'bg_act3':
+        # acto 3 por capas de profundidad (filas de la imagen 480x270). Cada capa lleva 2 filas
+        # de mas por arriba y por abajo para que no se vean costuras al desplazarse en 3D.
+        a3 = np.array(im)
+        H3, W3 = a3.shape[:2]
+        bx0, bx1 = 146, 334          # la torre de control (cabina panoramica), en x
+        def band(rows, xmask=None):
+            m = np.zeros((H3, W3), bool)
+            for y0, y1 in rows:
+                m[max(0, y0 - 2):min(H3, y1 + 2), :] = True
+            if xmask is not None: m &= xmask
+            out = a3.copy(); out[~m, 3] = 0
+            return Image.fromarray(out, 'RGBA')
+        cols = np.arange(W3)[None, :].repeat(H3, 0)
+        booth = (cols >= bx0) & (cols < bx1)
+        rowsY = np.arange(H3)[:, None].repeat(W3, 1)
+        inBooth = booth & (rowsY >= 105) & (rowsY < 125)
+        L = []
+        # vigas blancas del fondo (menos la cabina): lo mas profundo
+        m = np.zeros((H3, W3), bool); m[78:127, :] = True; m &= ~inBooth
+        o3 = a3.copy(); o3[~m, 3] = 0; L.append(('bg_act3_truss', Image.fromarray(o3, 'RGBA')))
+        # gradas altas hasta la cabina (incluida)
+        m = np.zeros((H3, W3), bool); m[123:173, :] = True; m |= inBooth
+        o3 = a3.copy(); o3[~m, 3] = 0; L.append(('bg_act3_upper', Image.fromarray(o3, 'RGBA')))
+        L.append(('bg_act3_mid', band([(171, 212)])))           # dos franjas con ventanas amarillas
+        L.append(('bg_act3_big', band([(212, 240)])))           # grada grande PROCEDU BALL
+        L.append(('bg_act3_screens', band([(55, 80)])))         # franja azul de pantallas
+        for i in range(8):                                      # techo en rampa (8 tiras)
+            y0, y1 = 55 - (i + 1) * 55 // 8, 55 - i * 55 // 8
+            L.append(('bg_act3_ceil%d' % i, band([(y0, y1)])))
+        L.append(('bg_act3_band', band([(240, H3)])))          # banda fina y cesped
+        e = OY // 2
+        for name, layer in L:
+            full = mirror_side(mirror_ext(layer, e, 0), 14)
+            al = np.array(full)[..., 3]
+            rows = np.where(al.max(1) > 0)[0]
+            r0, r1 = int(rows.min()), int(rows.max()) + 1
+            save(name, full.crop((0, r0, full.width, r1)), sc, e - r0, 14)   # solo sus filas (memoria)
     if k.startswith('bg_'):
         e = OY // 2       # 9 filas fuente = 18 unidades del juego
         im = mirror_side(mirror_ext(im, e, 0), 8)

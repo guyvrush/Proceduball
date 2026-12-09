@@ -181,6 +181,20 @@ function Game:drawTop()
     G.layer(D_BG + 2); G.spr("bg_act2_arc", 0, 0, { ox = 0, oy = 0, sx = 2 })
     G.layer(D_BG - 0.6); G.spr("bg_act2_win", 0, 0, { ox = 0, oy = 0, sx = 2 })
     G.layer(D_BG - 1.5); G.spr(self.facadeKey, 0, 0, { ox = 0, oy = 0, sx = 2 })
+  elseif self.bgKey == "bg_act3" and G.has("bg_act3_band") then
+    -- acto 3 por capas, de la mas honda a la mas cercana. El techo es una rampa:
+    -- abajo a la altura de la franja de pantallas, arriba del todo a la de la banda fina.
+    local o = { ox = 0, oy = 0, sx = 2 }
+    local NEAR, BIG = D_BG - 3, D_BG - 2
+    G.layer(D_BG + 1.5); G.spr("bg_act3_truss", 0, 0, o)
+    G.layer(D_BG);       G.spr("bg_act3_upper", 0, 0, o)
+    G.layer(D_BG - 1);   G.spr("bg_act3_mid", 0, 0, o)
+    G.layer(BIG);        G.spr("bg_act3_big", 0, 0, o)
+    G.layer(BIG);        G.spr("bg_act3_screens", 0, 0, o)
+    for i = 0, 7 do
+      G.layer(BIG + (NEAR - BIG) * (i + 1) / 8); G.spr("bg_act3_ceil" .. i, 0, 0, o)
+    end
+    G.layer(NEAR);       G.spr("bg_act3_band", 0, 0, o)
   elseif self.bgKey then
     G.spr(self.bgKey, 0, 0, { ox = 0, oy = 0, sx = 2 })
   else
