@@ -114,7 +114,8 @@ const Mirror = {
       let id = o.__nid;
       if (!id) id = o.__nid = ++this.nextId;
       seen.add(id); ord.push(id);
-      const p = this.props(o);
+      let p;
+      try { p = this.props(o); } catch (e) { continue; }
       const prev = this.last.get(id);
       let d = null;
       if (p.cb) {
@@ -266,22 +267,33 @@ class MirrorView {
     }
   }
 
+  // un objeto que falle no puede tumbar al resto de la escena: se apunta el error y se sigue
+  err(where, e, p) {
+    this.errors = (this.errors || 0) + 1;
+    const msg = where + ': ' + (e && e.message ? e.message : e) + (p && p.tx ? ' [' + p.tx + ']' : p && p.k ? ' [' + p.k + ']' : '');
+    if (msg !== this.lastErr) {
+      this.lastErr = msg;
+      try { Net.send({ t: 'err', msg: msg.slice(0, 200) }); } catch (e2) {}
+    }
+  }
+
   frame(m) {
+    this.frames = (this.frames || 0) + 1;
     if (m.o) {
       for (const id in m.o) {
         const p = m.o[id];
         let o = this.objs.get(id);
         if (!o) {
-          o = this.create(p);
+          try { o = this.create(p); } catch (e) { this.err('crear', e, p); o = null; }
           if (!o) { this.lostSome = true; continue; }
           o.__nid = id;
           this.objs.set(id, o);
         }
-        this.apply(o, p);
+        try { this.apply(o, p); } catch (e) { this.err('aplicar', e, p); }
       }
     }
     if (m.x) for (const id of m.x) { const o = this.objs.get(String(id)); if (o) { o.destroy(); this.objs.delete(String(id)); } }
-    if (m.ord) {
+    if (m.ord) try {
       // mismo orden de dibujo que en el anfitrion (dentro de la misma profundidad)
       const list = this.scene.children.list;
       const mine = [];
@@ -290,8 +302,8 @@ class MirrorView {
       list.length = 0;
       list.push(...mine, ...others);
       this.scene.children.queueDepthSort();
-    }
-    if (m.e) for (const e of m.e) this.event(e);
+    } catch (e) { this.err('orden', e); }
+    if (m.e) for (const e of m.e) { try { this.event(e); } catch (er) { this.err('evento ' + e[0], er); } }
     // llegan cambios de objetos que no tenemos: se pide la escena entera (como mucho 1 vez/s)
     if (this.lostSome) {
       this.lostSome = false;

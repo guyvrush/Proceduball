@@ -111,7 +111,7 @@ const Net = {
   },
 
   // botones del invitado: lo mantenido se sobrescribe, lo pulsado se acumula hasta leerlo
-  EDGES: ['fire', 'jump', 'dash', 'melee', 'fist', 'pause', 'confirm', 'back', 'quit', 'navUp', 'navDown', 'navLeft', 'navRight', 'touchPause'],
+  EDGES: ['fire', 'jump', 'dash', 'melee', 'fist', 'pause', 'confirm', 'back', 'backKey', 'quit', 'navUp', 'navDown', 'navLeft', 'navRight', 'touchPause'],
   take() {
     const c = { ...this.inState, ...this.inEdges };
     this.inEdges = {};
@@ -183,12 +183,13 @@ const Net = {
       if (b.got === b.n) {
         delete z[m.id];
         let full = null;
-        try { full = JSON.parse(b.parts.join('')); } catch (e) {}
+        try { full = JSON.parse(b.parts.join('')); } catch (e) { this.zFail = (this.zFail || 0) + 1; }
         if (full) this.onData(full, status);
       }
       return;
     }
-    if (m.t === 'rs' && this.role === 'host') { Mirror.resync(); return; }
+    if (m.t === 'rs' && this.role === 'host') { this.resyncs = (this.resyncs || 0) + 1; Mirror.resync(); return; }
+    if (m.t === 'err' && this.role === 'host') { if (CFG.BETA) Toast.show('Invitado: ' + String(m.msg).slice(0, 120), 5000); return; }
     if (m.t === 'hi') {
       this.remoteName = String(m.name || '').slice(0, 16);
       // los dos tienen que tener la misma version del juego (si no, no se entienden)
@@ -382,7 +383,10 @@ class NetGuestScene extends Phaser.Scene {
     }).setOrigin(1, 1).setDepth(100).setScrollFactor(0).setVisible(!!CFG.BETA);
     this.time.addEvent({ delay: 1000, loop: true, callback: () => {
       Net.send({ t: 'pi', ts: performance.now() });
-      if (Net.ping !== undefined) this.pingText.setText('ping ' + Net.ping + ' ms');
+      // beta: diagnostico (ida y vuelta, objetos, frames recibidos, errores, trozos perdidos)
+      this.pingText.setText((Net.ping !== undefined ? 'ping ' + Net.ping + ' ms' : 'ping -') +
+        '  obj ' + view.objs.size + '  fr ' + (view.frames || 0) + '  err ' + (view.errors || 0) + (Net.zFail ? '  z ' + Net.zFail : '') +
+        (view.lastErr ? '\n' + view.lastErr.slice(0, 70) : ''));
     } });
     this.events.once('shutdown', () => { if (Net.view === view) Net.view = null; view.reset(null); });
   }
@@ -391,7 +395,7 @@ class NetGuestScene extends Phaser.Scene {
     Net.send({ t: 'in', c: {
       move: c.move, aim: c.aim, stance: c.stance, kAim: c.kAim,
       fire: c.fire, jump: c.jump, dash: c.dash, melee: c.melee, fist: c.fist, pause: c.pause, confirm: c.confirm,
-      back: c.back, quit: c.quit, navUp: c.navUp, navDown: c.navDown, navLeft: c.navLeft, navRight: c.navRight, touchPause: c.touchPause,
+      back: c.back, backKey: c.backKey, quit: c.quit, navUp: c.navUp, navDown: c.navDown, navLeft: c.navLeft, navRight: c.navRight, touchPause: c.touchPause,
     } });
   }
 }

@@ -606,6 +606,8 @@ class GameScene extends Phaser.Scene {
     const pcs = this.players.filter((p) => !p.cpu).map((p) => p.c || {});   // mandos de personas (locales y en red)
     const c = { ...cs[0] };
     for (const o of cs.slice(1)) for (const k of ['pause', 'confirm', 'quit', 'fire', 'jump', 'dash', 'melee']) c[k] = c[k] || o[k];
+    // el invitado inalambrico tambien puede salir al menu (la casita de la pausa, o Y / triangulo)
+    for (const p of this.players) if (p.remote && p.c) { if (p.c.backKey) c.backKey = true; if (p.c.quit) c.quit = true; }
 
     WindowSize.handle(this, c);
     // Atras (ESC): pausa; estando en pausa, otra vez ESC sale al menu.
