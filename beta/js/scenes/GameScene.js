@@ -234,14 +234,19 @@ class GameScene extends Phaser.Scene {
     const burst = this.add.graphics().setDepth(73).setPosition(cx, H / 2);
     // entrada en dos tiempos: la primera mitad del recorrido despacio, para ver bien las
     // ilustraciones, y la segunda rapida hasta el choque
-    const SLOW = 1100, FAST = 200;
+    // y una pausa casi quietos, encarados, antes del golpe (para que se aprecien los dibujos)
+    const SLOW = 1300, HOLD = 900, FAST = 200;
     // (la "mitad" es la del recorrido visible: al 50 % exacto aun no se ven las caras)
-    imgs.forEach((im) => { im.midX = im.outX + (im.meetX - im.outX) * 0.72; });
+    imgs.forEach((im) => {
+      im.midX = im.outX + (im.meetX - im.outX) * 0.72;
+      im.holdX = im.outX + (im.meetX - im.outX) * 0.77;
+    });
     this.tweens.chain({ targets: imgs, tweens: [
       { x: (t, k, v, i) => imgs[i].midX, duration: SLOW, ease: 'Sine.easeOut' },
+      { x: (t, k, v, i) => imgs[i].holdX, duration: HOLD, ease: 'Sine.easeInOut' },
       { x: (t, k, v, i) => imgs[i].meetX, duration: FAST, ease: 'Cubic.easeIn' },
     ] });
-    this.time.delayedCall(SLOW + FAST, () => {
+    this.time.delayedCall(SLOW + HOLD + FAST, () => {
       // impacto: destello blanco, siluetas grises, estallido y temblor
       white.setAlpha(1);
       imgs.forEach((im) => im.setTintFill(0x8c8c98));
