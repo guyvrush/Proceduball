@@ -211,6 +211,7 @@ const Net = {
       }
       this.mirrorMsg(m);
     }
+    else if (m.t === 'tap' && this.role === 'host') { (this.taps || (this.taps = [])).push(m); if (this.taps.length > 8) this.taps.shift(); }
     else if (m.t === 'pi') this.send({ t: 'po', ts: m.ts });           // ping: se devuelve tal cual
     else if (m.t === 'po') { this.ping = Math.round(performance.now() - m.ts); }
     else if (m.t === 'in' && this.role === 'host') {
@@ -375,8 +376,13 @@ class NetGuestScene extends Phaser.Scene {
       fontFamily: 'Consolas, "Courier New", monospace', fontSize: '20px', color: '#c4ccd8', stroke: '#000', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(100);
     const view = new MirrorView(this);
-    view.onStart = () => this.wait.setVisible(false);
-    view.onEnd = () => this.wait.setVisible(true);
+    // en el menu (elegir personaje) el invitado toca las caras; en la partida, los botones
+    view.onStart = () => { this.wait.setVisible(false); Touch.setMode(view.hostScene === 'Menu' ? 'menu' : 'game'); };
+    this.input.on('pointerdown', (p) => {
+      const w = this.cameras.main.getWorldPoint(p.x, p.y);
+      Net.send({ t: 'tap', x: Math.round(w.x), y: Math.round(w.y) });
+    });
+    view.onEnd = () => { this.wait.setVisible(true); Touch.setMode('menu'); };
     Net.attachView(view);
     // ida y vuelta de los mensajes (en la beta, abajo a la derecha)
     this.pingText = this.add.text(CFG.W + 2 * CFG.OX - 6, CFG.H + 2 * CFG.OY - 4, '', {
