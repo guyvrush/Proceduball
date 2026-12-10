@@ -185,6 +185,8 @@ class MenuScene extends Phaser.Scene {
   }
 
   go(page) {
+    // coop inalambrico: el invitado deja de ver el menu del anfitrion al salir del selector
+    if (this.page === 'char' && page !== 'char' && Mirror.scene === this) Mirror.stop(true);
     this.page = page;
     this.sel = 0;
     if (page === 'char') this.charStart();
@@ -206,8 +208,14 @@ class MenuScene extends Phaser.Scene {
   charStart() {
     if (Net.role === 'host' && !(this.pending && this.pending.players.some((p) => p.type === 'remote'))) Net.close(true);
     const ids = Object.keys(CFG.CHARS);
-    const humans = this.pending.players.filter((p) => p.type === 'human').length;
+    // los que eligen: personas en este dispositivo y el invitado inalambrico (la CPU se lleva el libre)
+    const humans = this.pending.players.filter((p) => p.type === 'human' || p.type === 'remote').length;
     this.cs = { ids, humans, sel: [0, Math.min(1, ids.length - 1)], lock: [null, null], single: this.pending.players.length === 1 };
+    // el invitado ve este selector en su pantalla y mueve su cursor (J2)
+    if (Net.role === 'host' && this.pending.players.some((p) => p.type === 'remote')) {
+      Net.take(); Net.taps = [];
+      Mirror.start(this);
+    }
     // lo que se este pulsando al entrar (el boton con el que se eligio 2 JUGADORES) no cuenta
     // como aceptar: si no, el mando que lo pulso dejaba elegido su personaje nada mas entrar
     if (humans > 1) Controls.pollPlayers(humans); else Controls.poll();
@@ -285,7 +293,7 @@ class MenuScene extends Phaser.Scene {
       const taken = cs.lock.slice(0, cs.humans);
       let h = 0;
       this.pending.players.forEach((pl) => {
-        if (pl.type === 'human') pl.char = cs.ids[taken[h++]];
+        if (pl.type === 'human' || pl.type === 'remote') pl.char = cs.ids[taken[h++]];
         else pl.char = cs.ids.find((x, j) => !taken.includes(j)) || cs.ids[0];
       });
       this.startGame(this.pending);
@@ -294,7 +302,22 @@ class MenuScene extends Phaser.Scene {
 
   charUpdate(time) {
     const cs = this.cs, n = cs.ids.length;
-    const ctl = cs.humans > 1 ? Controls.pollPlayers(cs.humans) : [Controls.poll()];
+    const remote = this.pending.players.findIndex((p) => p.type === 'remote');
+    const local = cs.humans - (remote >= 0 ? 1 : 0);
+    const lc = local > 1 ? Controls.pollPlayers(local) : [Controls.poll()];
+    const ctl = [];
+    for (let k = 0, j = 0; k < cs.humans; k++) ctl.push(k === remote ? Net.take() : lc[j++] || {});
+    // toques del invitado en su pantalla: una cara la elige; VOLVER deshace su eleccion
+    if (remote >= 0) {
+      for (const t of Net.taps || []) {
+        const fi = this.charFaces.findIndex((f) => Math.abs(t.x - f.x) < 56 && t.y > 284 && t.y < 398);
+        if (fi >= 0 && cs.lock[remote] === null) { cs.sel[remote] = fi; this.charAccept(remote); }
+        else if (Math.abs(t.x - (this.RX + 150)) < 50 && Math.abs(t.y - 428) < 18 && cs.lock[remote] !== null) { cs.lock[remote] = null; Sfx.play(this, 'sfx_move'); }
+        if (this.starting) break;
+      }
+      Net.taps = [];
+      if (this.starting) return;
+    }
     for (let k = 0; k < cs.humans; k++) {
       const c = ctl[k];
       if (cs.lock[k] === null) {

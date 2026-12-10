@@ -34,12 +34,16 @@ const Mirror = {
     this.ord = '';
     this.ev = [];
     this.stats = { bytes: 0, msgs: 0, t0: performance.now() };
-    Net.send({ t: 'ms', ox: CFG.OX, oy: CFG.OY });
+    this.cam = '';
+    Net.send({ t: 'ms', ox: CFG.OX, oy: CFG.OY, sc: scene.scene.key });
     // temblores y destellos de la camara: se repiten en el invitado
     const cam = scene.cameras.main;
-    const shake = cam.shake.bind(cam), flash = cam.flash.bind(cam);
-    cam.shake = (ms, k, ...a) => { this.event('shake', ms, k); return shake(ms, k, ...a); };
-    cam.flash = (ms, r, g, b, ...a) => { this.event('flash', ms, r, g, b); return flash(ms, r, g, b, ...a); };
+    if (!cam._mirrorPatched) {
+      cam._mirrorPatched = true;
+      const shake = cam.shake.bind(cam), flash = cam.flash.bind(cam);
+      cam.shake = (ms, k, ...a) => { if (this.scene === scene) this.event('shake', ms, k); return shake(ms, k, ...a); };
+      cam.flash = (ms, r, g, b, ...a) => { if (this.scene === scene) this.event('flash', ms, r, g, b); return flash(ms, r, g, b, ...a); };
+    }
     this._tick = () => this.tick();
     scene.events.on('postupdate', this._tick);
     scene.events.once('shutdown', () => this.stop(true));
@@ -108,7 +112,15 @@ const Mirror = {
     const out = {};
     let n = 0;
     const seen = new Set(), ord = [];
+    // los contenedores (p. ej. el selector de personaje del menu) se aplanan: sus hijos van como
+    // objetos sueltos con la posicion, visibilidad y profundidad del contenedor
+    const flat = [];
     for (const o of scene.children.list) {
+      if (o.type === 'Container') {
+        for (const ch of o.list) { ch._mParent = o; flat.push(ch); }
+      } else flat.push(o);
+    }
+    for (const o of flat) {
       if (!o.type || o.mirrorSkip) continue;
       if (o.type !== 'Image' && o.type !== 'Sprite' && o.type !== 'Text' && o.type !== 'Graphics' && o.type !== 'Rectangle') continue;
       let id = o.__nid;
@@ -116,6 +128,11 @@ const Mirror = {
       seen.add(id); ord.push(id);
       let p;
       try { p = this.props(o); } catch (e) { continue; }
+      const par = o._mParent;
+      if (par && !par.parentContainer) {
+        p.x = this.r2(p.x + par.x); p.y = this.r2(p.y + par.y);
+        p.v = p.v && par.visible ? 1 : 0; p.a = this.r2(p.a * par.alpha); p.d = par.depth;
+      }
       const prev = this.last.get(id);
       let d = null;
       if (p.cb) {
@@ -133,11 +150,15 @@ const Mirror = {
     for (const id of gone) this.last.delete(id);
     const os = ord.join(',');
     const m = { t: 'f' };
+    // desplazamiento de la camara (el menu la mueve al pasar al fondo del coop)
+    const cm = scene.cameras.main;
+    const cs = this.r2(cm.scrollX + CFG.OX) + ',' + this.r2(cm.scrollY + CFG.OY);
+    if (cs !== this.cam) { this.cam = cs; m.cam = cs.split(',').map(Number); }
     if (n) m.o = out;
     if (gone.length) m.x = gone;
     if (os !== this.ord) { m.ord = ord; this.ord = os; }
     if (this.ev.length) { m.e = this.ev; this.ev = []; }
-    if (m.o || m.x || m.ord || m.e) {
+    if (m.o || m.x || m.ord || m.e || m.cam) {
       // mensajes muy grandes (la primera foto de la escena) en trozos: algunos navegadores
       // limitan el tamano de cada mensaje
       if (m.o && n > 20 && JSON.stringify(m.o).length > 40000) {
@@ -195,7 +216,8 @@ class MirrorView {
   reset(m) {
     for (const o of this.objs.values()) o.destroy();
     this.objs.clear();
-    if (m) { this.hostOX = m.ox || 0; this.hostOY = m.oy || 0; }
+    if (m) { this.hostOX = m.ox || 0; this.hostOY = m.oy || 0; this.hostScene = m.sc || 'Game'; }
+    this.scene.cameras.main.setScroll(-CFG.OX, -CFG.OY);
     this.stopRadio();
   }
 
@@ -279,6 +301,7 @@ class MirrorView {
 
   frame(m) {
     this.frames = (this.frames || 0) + 1;
+    if (m.cam) this.scene.cameras.main.setScroll(-CFG.OX + m.cam[0], -CFG.OY + m.cam[1]);
     if (m.o) {
       for (const id in m.o) {
         const p = m.o[id];
