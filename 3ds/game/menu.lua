@@ -46,7 +46,9 @@ function M.drawMenuBg(t, itT)
   if k < 1 and G.image("menu_hero") then G.pic("menu_hero", -6 - 430 * k, 0, 1) end
   if k > 0 and G.image("menu_it") then
     local im = G.image("menu_it")
-    G.pic("menu_it", 398 - im:getWidth() + 260 * (1 - k), -8, 1)
+    -- dibujo completo: cabe entero, apoyado abajo (si es el antiguo, asoma por arriba)
+    local y = im:getHeight() > 240 and -8 or (240 - im:getHeight() - 2)
+    G.pic("menu_it", 396 - im:getWidth() + 260 * (1 - k), y, 1)
   end
   balls(-2, 0)         -- grandes, por delante del prota
 end

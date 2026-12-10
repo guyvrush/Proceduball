@@ -292,11 +292,27 @@ for key in ['bump_hero', 'bump_jedi']:
     a = np.array(im); a[..., 0], a[..., 1], a[..., 2] = 0x8c, 0x8c, 0x98
     Image.fromarray(a, 'RGBA').save(os.path.join(DST, 'img', key + '_s.png'), optimize=True)
 # IT para la pantalla de arriba del menu (entra por la derecha al elegirlo)
-it = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_it.png')).convert('RGBA')
-# el sable del dibujo acaba en la esquina de arriba: la imagen se pone un poco por encima
-# del borde de la pantalla para que el corte no se vea
-k = 252 / it.height
-it.resize((round(it.width * k), 252), Image.LANCZOS).save(os.path.join(DST, 'img', 'menu_it.png'), optimize=True)
+ITF = os.path.join(ART, 'it_full_key.png')
+if os.path.exists(ITF):
+    # ilustracion completa (con la punta del sable) sobre magenta: se recorta y cabe entera
+    a = np.array(Image.open(ITF).convert('RGB')).astype(int)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    alpha = np.where((r > 170) & (b > 170) & (g < 110), 0, 255).astype(np.uint8)
+    for _ in range(2):      # fuera el halo rosa pegado a lo recortado
+        m = alpha == 0
+        near = np.zeros_like(m)
+        near[1:] |= m[:-1]; near[:-1] |= m[1:]; near[:, 1:] |= m[:, :-1]; near[:, :-1] |= m[:, 1:]
+        pink = (r > 150) & (b > 150) & (g < 120) & ((r + b) / 2 - g > 90)
+        alpha[near & pink & (alpha > 0)] = 0
+    it = Image.fromarray(np.dstack([a.astype(np.uint8), alpha]), 'RGBA')
+    it = it.crop(it.getbbox())
+    H_IT = 236
+else:
+    # (dibujo antiguo, con el sable cortado: se pone por encima del borde de la pantalla)
+    it = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_it.png')).convert('RGBA')
+    H_IT = 252
+k = H_IT / it.height
+it.resize((round(it.width * k), H_IT), Image.LANCZOS).save(os.path.join(DST, 'img', 'menu_it.png'), optimize=True)
 # fondo de la pantalla tactil de los menus: el cielo del menu sin personajes ni logo
 sky = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_sky.png')).convert('RGBA')
 k = 240 / sky.height

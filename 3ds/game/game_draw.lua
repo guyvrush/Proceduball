@@ -293,7 +293,7 @@ function Game:drawTop()
     G.box(101, 3, math.floor(198 * frac), 3, (frac <= (b.cfg.RAGE_AT or 0) and math.floor(time / 150) % 2 == 1) and 0xff7a1a or 0xd81e3a)
   end
   if self.state == "end" then G.box(0, 0, 400, 240, 0x000000, 0.6) end
-  if (self.banner ~= "" or self.subBanner ~= "") and not self.paused then
+  if (self.banner ~= "" or self.subBanner ~= "") and not self.paused and self.state ~= "intro" then
     local by = self.bannerY == "high" and 40 or 86
     if self.banner ~= "" then G.text(self.banner, 200, by, { size = 26, align = "center", stroke = 2 }) end
     if self.subBanner ~= "" then G.text(self.subBanner, 200, by + 40, { size = 13, align = "center", color = 0xd8dee8 }) end
@@ -322,11 +322,11 @@ function Game:drawIntro()
   local info = self.intro
   local W, H = 340, (info.balls or info.icons) and 196 or 130
   local x0, y0 = 200 - W / 2, 120 - H / 2
-  G.box(0, 0, 400, 240, 0x000000, 0.55)
-  G.box(x0 + 3, y0 + 3, W, H, 0x000000)
-  G.box(x0, y0, W, H, 0xffd23f)
-  G.box(x0 + 3, y0 + 3, W - 6, H - 6, 0x15102e)
-  G.box(x0 + 3, y0 + 3, W - 6, 26, 0x2a2150)
+  -- mismo recuadro que los menus (panel semitransparente con borde amarillo), sobre el juego
+  G.box(0, 0, 400, 240, 0x000000, 0.35)
+  G.rbox(x0, y0, W, H, 10, 0x0a0820, 0.88)
+  G.rframe(x0, y0, W, H, 10, 0xffd23f, 0.6, 2)
+  G.box(x0 + 24, y0 + 29, W - 48, 1, 0xffd23f, 0.35)
   G.text(info.title, 200, y0 + 7, { size = 16, align = "center", color = 0xffd23f })
   G.text(self:introText(info), 200, y0 + 36, { size = 12, align = "center" })
   if info.balls then
@@ -360,15 +360,17 @@ end
 function Game:drawBottom()
   if self.sub then self.sub:drawBottom(); return end
   local time = self.time
+  -- fondo del menu algo oscurecido, con los recuadros del mismo estilo encima
   G.box(0, 0, 320, 240, 0x15102e)
-  G.box(0, 0, 320, 3, 0xffd23f)
+  G.pic("menu_touch_bg", 0, 0, 1)
+  G.box(0, 0, 320, 240, 0x0a0820, 0.45)
   if #self.players > 1 then
     -- coop: un recuadro compacto por jugador (cara con las vidas a la izquierda, corazones a la derecha)
     for k, q in ipairs(self.players) do
       local x0 = 4 + (k - 1) * 158
       local sad = q.hurt > 0 or q.downT > 0 or q.out or self.state == "over"
-      G.box(x0, 8, 154, 74, 0x2a2150, q.out and 0.5 or 1)
-      G.box(x0, 8, 154, 3, CFG.PLAYER_COLORS[k] or 0xffffff)
+      G.rbox(x0, 8, 154, 74, 8, 0x0a0820, q.out and 0.35 or 0.7)
+      G.rframe(x0, 8, 154, 74, 8, CFG.PLAYER_COLORS[k] or 0xffd23f, q.out and 0.4 or 0.8, 2)
       local fk = (q.char == "hero" and "hud_s_face" or "hud_s_" .. q.char .. "_face") .. (sad and "_hurt" or "")
       G.pic(fk, x0 + 5, 16, 1, { alpha = q.out and 0.45 or 1 })
       G.text("J" .. k .. (q.cpu and " CPU" or ""), x0 + 48, 14, { size = 11, color = CFG.PLAYER_COLORS[k] or 0xffffff })
@@ -380,12 +382,13 @@ function Game:drawBottom()
     end
   else
   local sad = self.player.hurt > 0 or self.state == "down" or self.state == "over"
-  G.box(6, 8, 62, 66, 0x2a2150)
+  G.rbox(4, 6, 312, 72, 10, 0x0a0820, 0.7)
+  G.rframe(4, 6, 312, 72, 10, 0xffd23f, 0.6, 2)
   local hf = self.player.char == "hero" and "hud_face" or ("hud_" .. self.player.char .. "_face")
-  G.pic(hf .. (sad and "_hurt" or ""), 9, 10, 1)
+  G.pic(hf .. (sad and "_hurt" or ""), 12, 13, 1)
   G.text("×" .. math.max(self.continues, 0), 74, 46, { size = 20, color = 0xffffff })
   for i = 1, CFG.LIVES do
-    G.pic(i <= self.hearts and "hud_heart" or "hud_heart_empty", 320 - 8 - (CFG.LIVES - i + 1) * 30, 12, 1)
+    G.pic(i <= self.hearts and "hud_heart" or "hud_heart_empty", 320 - 10 - (CFG.LIVES - i + 1) * 30, 14, 1)
   end
   G.text(U.pad(self.score, 6), 214, 44, { size = 22, align = "center" })
   end
@@ -428,8 +431,8 @@ function Game:drawBottom()
   help = help .. "\nApuntar: stick C o " .. I.label("stance", true)
   G.text(help, 8, 150, { size = 10, color = 0xc4ccd8 })
   if self.state ~= "over" and self.state ~= "end" then
-    G.box(222, 200, 90, 32, 0x2a2150)
-    G.frame(222, 200, 90, 32, 0xffd23f)
+    G.rbox(222, 200, 90, 32, 8, 0x0a0820, 0.7)
+    G.rframe(222, 200, 90, 32, 8, 0xffd23f, 0.6, 2)
     G.text("II PAUSA", 267, 209, { size = 13, align = "center" })
   end
   if self.state == "over" or self.state == "end" then
