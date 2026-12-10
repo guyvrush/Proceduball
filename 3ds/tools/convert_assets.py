@@ -291,6 +291,10 @@ for key in ['bump_hero', 'bump_jedi']:
     # silueta gris para el instante del choque
     a = np.array(im); a[..., 0], a[..., 1], a[..., 2] = 0x8c, 0x8c, 0x98
     Image.fromarray(a, 'RGBA').save(os.path.join(DST, 'img', key + '_s.png'), optimize=True)
+# IT para la pantalla de arriba del menu (entra por la derecha al elegirlo)
+it = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_it.png')).convert('RGBA')
+k = 232 / it.height
+it.resize((round(it.width * k), 232), Image.LANCZOS).save(os.path.join(DST, 'img', 'menu_it.png'), optimize=True)
 # fondo de la pantalla tactil de los menus: el cielo del menu sin personajes ni logo
 sky = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_sky.png')).convert('RGBA')
 k = 240 / sky.height

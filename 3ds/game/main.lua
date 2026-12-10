@@ -24,6 +24,7 @@ function love.load()
   if love.graphics.set3D then pcall(love.graphics.set3D, true) end
   love.graphics.setDefaultFilter("nearest", "nearest")
   I.load()
+  require("snd").loadVolumes()
   local ok, a = pcall(require, "autotest")
   if ok and type(a) == "table" then auto = a; auto.init(app) end
   app.scene = require("loader").new(app)

@@ -17,10 +17,14 @@ local MENU_BALLS = {
   { "menu_ball_m4", 262, 216, 3.5 },
   { "menu_ball_l1", 20, 222, -1 }, { "menu_ball_l2", 152, 246, -1 }, { "menu_ball_l3", 390, 226, -1 },
 }
-M.PRELOAD = { "menu_sky", "menu_hero" }
+M.PRELOAD = { "menu_sky", "menu_hero", "menu_it" }
 for _, b in ipairs(MENU_BALLS) do M.PRELOAD[#M.PRELOAD + 1] = b[1] end
 
-function M.drawMenuBg(t)
+local function ease(t) return t < 0.5 and 4 * t * t * t or 1 - (-2 * t + 2) ^ 3 / 2 end
+
+-- itT: 0 = prota en pantalla, 1 = IT (al elegirlo en el selector de personaje)
+function M.drawMenuBg(t, itT)
+  local k = ease(itT or 0)
   G.layer(7)
   if G.image("menu_sky") then G.pic("menu_sky", -6, 0, 1) else G.pic("menu_bg", -6, 0, 1) end
   local function balls(minD, maxD)
@@ -38,7 +42,12 @@ function M.drawMenuBg(t)
   balls(4, 6)          -- pequenas
   balls(3, 3.9)        -- medianas
   G.layer(2)
-  if G.image("menu_hero") then G.pic("menu_hero", -6, 0, 1) end
+  -- el prota sale de plano por la izquierda e IT entra por la derecha
+  if k < 1 and G.image("menu_hero") then G.pic("menu_hero", -6 - 430 * k, 0, 1) end
+  if k > 0 and G.image("menu_it") then
+    local im = G.image("menu_it")
+    G.pic("menu_it", 396 - im:getWidth() + 260 * (1 - k), 240 - im:getHeight() + 4, 1)
+  end
   balls(-2, 0)         -- grandes, por delante del prota
 end
 
@@ -72,8 +81,8 @@ function M:items()
   -- (aqui ira tambien el versus contra la CPU)
   if self.page == "mode" then return { "SINGLE PLAYER", "COOP CON CPU", "VOLVER" } end
   if self.page == "options" then
-    if CFG.BETA then return { "SELECTOR DE NIVELES", "CONTROLES", "VOLVER" } end
-    return { "CONTROLES", "VOLVER" }
+    if CFG.BETA then return { "SELECTOR DE NIVELES", "CONTROLES", "SONIDO", "VOLVER" } end
+    return { "CONTROLES", "SONIDO", "VOLVER" }
   end
   return {}
 end
@@ -105,6 +114,7 @@ function M:activate(i)
   elseif label == "SALIR" then love.event.quit()
   elseif label == "SELECTOR DE NIVELES" then self:go("levels")
   elseif label == "CONTROLES" then self.sub = require("controls").new(self.app, false)
+  elseif label == "SONIDO" then self.sub = require("sound").new(self.app, false)
   elseif label == "VOLVER" then self:back() end
 end
 
@@ -147,6 +157,10 @@ function M:levelCount() return CFG.DEMO_LAST_ACT * CFG.BOSS_EVERY end
 
 function M:update(dt, c)
   self.time = self.time + dt
+  local wantIT = (self.page == "char" and CFG.CHAR_IDS[self.charSel or 1] == "jedi") and 1 or 0
+  self.itT = self.itT or 0
+  if self.itT < wantIT then self.itT = math.min(wantIT, self.itT + dt / 0.6)
+  elseif self.itT > wantIT then self.itT = math.max(wantIT, self.itT - dt / 0.6) end
   if self.toastT > 0 then self.toastT = self.toastT - dt end
   if self.sub then
     if self.sub:update(dt, c) == "done" then self.sub = nil end
@@ -224,11 +238,12 @@ function M:touch(x, y)
   end
   local y0 = self:itemY0()
   for i = 1, #self:items() do
-    local by = y0 + (i - 1) * ITEM_DY - 10 + ((self.page == "mode" and i == 3) and 10 or 0)
+    local by = y0 + (i - 1) * self:itemDY() - 10 + ((self.page == "mode" and i == 3) and 10 or 0)
     if y >= by and y < by + ITEM_DY and x >= PANEL.x and x < PANEL.x + PANEL.w then self.app.tapItem = i end
   end
 end
 
+function M:itemDY() return #self:items() > 3 and 33 or ITEM_DY end
 function M:itemY0() return self.page == "main" and 70 or 66 end
 function M:charX(i) return 160 + (i - 1.5) * 120 end
 
@@ -241,12 +256,14 @@ function M:badge(x, y)
 end
 
 function M:drawTop()
-  if self.sub then self.sub:drawTop(); return end
+  if self.sub and self.sub.drawTop then self.sub:drawTop(); return end
   if self.page == "levels" then return self:drawLevelsTop() end
-  M.drawMenuBg(self.time)
+  M.drawMenuBg(self.time, self.itT)
   G.layer(-2.5)
-  local lw, lh = G.pic("logo", 290 - 105, 6, 1)
-  self:badge(290 + 105 - 4, 6 + lh - 14)
+  -- el logo se pasa a la izquierda cuando entra IT
+  local lx = 185 + (8 - 185) * ease(self.itT or 0)
+  local lw, lh = G.pic("logo", lx, 6, 1)
+  self:badge(lx + 210 - 4, 6 + lh - 14)
   if self.starting and math.floor(self.time / 0.08) % 2 == 0 then
     G.box(0, 0, 400, 240, 0xffe678, 0.25)
   end
@@ -315,7 +332,7 @@ function M:drawBottom()
   local y0 = self:itemY0()
   for i, label in ipairs(self:items()) do
     local sel = i == self.sel
-    local y = y0 + (i - 1) * ITEM_DY + ((self.page == "mode" and i == 3) and 10 or 0)
+    local y = y0 + (i - 1) * self:itemDY() + ((self.page == "mode" and i == 3) and 10 or 0)
     G.text(sel and ("▶ " .. label .. " ◀") or label, 160, y - size * 0.6, { size = size, align = "center", color = sel and 0xffd23f or 0xffffff, stroke = 2 })
     if self.page == "mode" and label == "COOP CON CPU" then
       G.text("tú + un compañero de la CPU", 160, y + 12, { size = 10, align = "center", color = 0xc4ccd8 })

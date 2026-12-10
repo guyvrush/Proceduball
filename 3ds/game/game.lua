@@ -451,12 +451,14 @@ function Game:nextLevel()
 end
 
 -- Pausa: menu en la pantalla tactil (y con botones)
-Game.PAUSE_ITEMS = { "SEGUIR", "CONTROLES", "SALIR AL MENÚ" }
+Game.PAUSE_Y0, Game.PAUSE_DY = 66, 36
+Game.PAUSE_ITEMS = { "CONTINUAR", "SONIDO", "CONTROLES", "SALIR AL MENÚ" }
+
 function Game:setPaused(on)
   self.paused = on
   self.pauseSel = 1
   for _, o in ipairs(self.traps) do
-    if o.snd then o.snd:setVolume(on and 0 or CFG.SFX_VOLUME) end
+    if o.snd then o.snd:setVolume(on and 0 or A.sfxVol()) end
   end
   A.pauseMusic(on)
 end
@@ -464,8 +466,9 @@ end
 function Game:pausePick(i)
   A.sfx("sfx_accept")
   if i == 1 then self:setPaused(false)
-  elseif i == 2 then self.sub = require("controls").new(self.app, true)
-  elseif i == 3 then self:clearTraps(); self.app:goMenu() end
+  elseif i == 2 then self.sub = require("sound").new(self.app, true)
+  elseif i == 3 then self.sub = require("controls").new(self.app, true)
+  elseif i == 4 then self:clearTraps(); self.app:goMenu() end
 end
 
 function Game:updatePause(c)
@@ -473,7 +476,7 @@ function Game:updatePause(c)
   if c.navUp then self.pauseSel = (self.pauseSel - 2) % n + 1; A.sfx("sfx_move", 0.7) end
   if c.navDown then self.pauseSel = self.pauseSel % n + 1; A.sfx("sfx_move", 0.7) end
   if c.confirm then self:pausePick(self.pauseSel)
-  elseif c.quit then self:pausePick(3)
+  elseif c.quit then self:pausePick(4)
   elseif c.back then self:setPaused(false) end
 end
 
@@ -482,8 +485,8 @@ function Game:touch(x, y)
   if self.sub then if self.sub.touch then self.sub:touch(x, y) end return end
   if self.paused then
     for i = 1, #Game.PAUSE_ITEMS do
-      local by = 70 + (i - 1) * 46
-      if y >= by and y < by + 38 and x >= 40 and x < 280 then self.pauseSel = i; self:pausePick(i); return end
+      local by = Game.PAUSE_Y0 + (i - 1) * Game.PAUSE_DY - 16
+      if y >= by and y < by + Game.PAUSE_DY and x >= 18 and x < 302 then self.pauseSel = i; self:pausePick(i); return end
     end
     return
   end

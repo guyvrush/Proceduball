@@ -112,7 +112,7 @@ local CFG = {
   CHARS = {
     hero = { name = "PROTA", trail = 0xffffff, face = "face" },
     jedi = { name = "IT", trail = 0x7fd4ff, face = "jedi_face", overlap = 9, sfxSlash = "sfx_saber", sfxDashSlash = "sfx_saber2",
-      sfxSlashVol = 0.4, sfxFist = "sfx_force", sfxFist2 = "sfx_force2", sfxFistVol = 0.6 },
+      sfxSlashVol = 0.16, sfxFist = "sfx_force", sfxFist2 = "sfx_force2", sfxFistVol = 0.6 },
   },
   CHAR_IDS = { "hero", "jedi" },
   PLAYER_COLORS = { 0xff4a4a, 0x3fe0d0 },     -- J1 rojo, J2 turquesa (como en el selector web)

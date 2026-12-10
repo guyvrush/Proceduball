@@ -3,7 +3,24 @@ local CFG = require("cfg")
 local A = {}
 local srcs = {}
 A.current, A.key = nil, nil
+-- volumen elegido en SONIDO (0-100 %), sobre el volumen base de cada cosa
+A.volMusic, A.volSfx = 100, 100
+A.sfxK = 1
 A.musicVol = CFG.MUSIC_VOLUME
+
+function A.setVolumes(m, s)
+  A.volMusic, A.volSfx = m, s
+  A.musicVol = CFG.MUSIC_VOLUME * m / 100
+  A.sfxK = s / 100
+  if A.current then A.current:setVolume(A.muted and 0 or A.musicVol * (A.duckK or 1)) end
+end
+
+function A.loadVolumes()
+  local Save = require("save")
+  A.setVolumes(Save.get("volMusic", 100), Save.get("volSfx", 100))
+end
+
+function A.sfxVol() return CFG.SFX_VOLUME * A.sfxK end
 
 local function source(key, kind)
   local ok, s = pcall(love.audio.newSource, "snd/" .. key .. ".ogg", kind)
@@ -65,14 +82,14 @@ function A.sfx(key, vol)
   local s
   for _, c in ipairs(list) do if not c:isPlaying() then s = c; break end end
   if not s then s = list[1]; s:stop() end
-  s:setVolume(CFG.SFX_VOLUME * (vol or 1))
+  s:setVolume(CFG.SFX_VOLUME * A.sfxK * (vol or 1))
   s:play()
 end
 
 -- un sonido aparte que se puede parar (el radiocasete)
 function A.one(key)
   local s = source(key, "stream")
-  if s then s:setVolume(CFG.SFX_VOLUME); s:play() end
+  if s then s:setVolume(A.sfxVol()); s:play() end
   return s
 end
 

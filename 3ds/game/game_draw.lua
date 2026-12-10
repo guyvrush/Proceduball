@@ -169,7 +169,7 @@ end
 
 -- Pantalla de arriba
 function Game:drawTop()
-  if self.sub then self.sub:drawTop(); return end
+  if self.sub and self.sub.drawTop then self.sub:drawTop(); return end
   local time = self.time
   if self.shakeT > 0 then
     local k = self.shakeI * math.min(1, self.shakeT / math.max(0.05, self.shakeDur) + 0.3)
@@ -293,7 +293,7 @@ function Game:drawTop()
     G.box(101, 3, math.floor(198 * frac), 3, (frac <= (b.cfg.RAGE_AT or 0) and math.floor(time / 150) % 2 == 1) and 0xff7a1a or 0xd81e3a)
   end
   if self.state == "end" then G.box(0, 0, 400, 240, 0x000000, 0.6) end
-  if self.banner ~= "" or self.subBanner ~= "" then
+  if (self.banner ~= "" or self.subBanner ~= "") and not self.paused then
     local by = self.bannerY == "high" and 40 or 86
     if self.banner ~= "" then G.text(self.banner, 200, by, { size = 26, align = "center", stroke = 2 }) end
     if self.subBanner ~= "" then G.text(self.subBanner, 200, by + 40, { size = 13, align = "center", color = 0xd8dee8 }) end
@@ -407,15 +407,17 @@ function Game:drawBottom()
   end
 
   if self.paused then
-    G.box(0, 0, 320, 240, 0x0a0820, 0.85)
-    G.text("PAUSA", 160, 24, { size = 22, align = "center", color = 0xffd23f })
+    -- mismo diseno que el menu: fondo del menu y panel semitransparente
+    G.pic("menu_touch_bg", 0, 0, 1)
+    G.rbox(18, 10, 284, 196, 10, 0x0a0820, 0.55)
+    G.rframe(18, 10, 284, 196, 10, 0xffd23f, 0.6, 2)
+    G.text("PAUSA", 160, 20, { size = 16, align = "center", color = 0xffd23f })
     for i, label in ipairs(Game.PAUSE_ITEMS) do
-      local by = 70 + (i - 1) * 46
       local sel = i == self.pauseSel
-      G.box(40, by, 240, 38, sel and 0xffd23f or 0x2a2150)
-      G.text(label, 160, by + 11, { size = 15, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
+      local y = Game.PAUSE_Y0 + (i - 1) * Game.PAUSE_DY
+      G.text(sel and ("▶ " .. label .. " ◀") or label, 160, y - 10, { size = 16, align = "center", color = sel and 0xffd23f or 0xffffff, stroke = 2 })
     end
-    G.text("A: elegir · B: seguir · SELECT: salir", 160, 214, { size = 10, align = "center", color = 0xc4ccd8 })
+    G.text("A: elegir · B: seguir · SELECT: salir", 160, 188, { size = 10, align = "center", color = 0xe0e6f0 })
     return
   end
 
