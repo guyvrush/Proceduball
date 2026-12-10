@@ -70,7 +70,8 @@ const Net = {
   startStream() {
     const canvas = window.game && window.game.canvas;
     if (!canvas || !canvas.captureStream || !this.conn) return false;
-    const stream = canvas.captureStream(30);
+    // 60 fps: con 30 cada imagen llega hasta 33 ms mas tarde
+    const stream = canvas.captureStream(60);
     try {
       const snd = window.game.sound;
       if (snd.context && snd.masterVolumeNode) {
@@ -79,9 +80,12 @@ const Net = {
         dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
       }
     } catch (e) { /* sin sonido para el invitado */ }
-    stream.getVideoTracks().forEach((t) => { try { t.contentHint = 'detail'; } catch (e) {} });   // pixel art: nitidez antes que fluidez
+    // juego en movimiento: antes fluidez y poco retraso que nitidez maxima
+    stream.getVideoTracks().forEach((t) => { try { t.contentHint = 'motion'; } catch (e) {} });
     this.call = this.peer.call(this.conn.peer, stream);
-    // mas calidad de imagen que la de una videollamada normal
+    // menos retraso: la imagen se codifica a ~540 lineas (el lienzo del movil puede ser enorme
+    // y codificarlo entero tarda), se prioriza mantener los fps y se limita el bitrate para
+    // que no se formen colas en la wifi
     setTimeout(() => {
       try {
         const pc = this.call && this.call.peerConnection;
@@ -90,8 +94,11 @@ const Net = {
           if (!sd.track || sd.track.kind !== 'video') continue;
           const prm = sd.getParameters();
           prm.encodings = prm.encodings && prm.encodings.length ? prm.encodings : [{}];
-          prm.encodings[0].maxBitrate = 4000000;
-          prm.degradationPreference = 'maintain-resolution';
+          prm.encodings[0].maxBitrate = 2500000;
+          prm.encodings[0].maxFramerate = 60;
+          prm.encodings[0].scaleResolutionDownBy = Math.max(1, (canvas.height || 540) / 540);
+          try { prm.encodings[0].priority = 'high'; prm.encodings[0].networkPriority = 'high'; } catch (e) {}
+          prm.degradationPreference = 'maintain-framerate';
           sd.setParameters(prm).catch(() => {});
         }
       } catch (e) { /* valores por defecto */ }
@@ -124,8 +131,29 @@ const Net = {
     peer.on('call', (call) => {
       this.call = call;
       call.answer();
-      call.on('stream', (s) => { NetUI.video(s); status('playing'); });
+      call.on('stream', (s) => {
+        this.lowLatency(call);
+        NetUI.video(s); status('playing');
+      });
     });
+  },
+
+  // invitado: sin colchon de espera en el reproductor (el navegador guarda por defecto unos
+  // cientos de ms de video para que no se corte; aqui preferimos lo mas reciente)
+  lowLatency(call) {
+    const apply = () => {
+      try {
+        const pc = call && call.peerConnection;
+        if (!pc) return;
+        for (const r of pc.getReceivers()) {
+          try { r.playoutDelayHint = 0; } catch (e) {}
+          try { r.jitterBufferTarget = 0; } catch (e) {}
+        }
+      } catch (e) {}
+    };
+    apply();
+    setTimeout(apply, 1000);
+    setTimeout(apply, 4000);
   },
 
   send(m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) {} },
