@@ -61,7 +61,7 @@ const Net = {
         if (this.conn) { conn.close(); return; }          // solo un invitado
         this.conn = conn;
         conn.on('open', () => {
-          conn.send({ t: 'hi', name: this.name() || 'Anfitrión' });
+          conn.send({ t: 'hi', name: this.name() || 'Anfitrión', v: window.BUILD });
         });
         conn.on('data', (m) => this.onData(m, status));
         conn.on('close', () => this.lost());
@@ -128,7 +128,7 @@ const Net = {
     peer.on('open', () => {
       const conn = peer.connect(this.PREFIX + code, { serialization: 'json', reliable: true });
       this.conn = conn;
-      conn.on('open', () => { this.role = 'guest'; conn.send({ t: 'hi', name: this.name() || 'Invitado' }); });
+      conn.on('open', () => { this.role = 'guest'; conn.send({ t: 'hi', name: this.name() || 'Invitado', v: window.BUILD }); });
       conn.on('data', (m) => this.onData(m, status));
       conn.on('close', () => this.lost());
     });
@@ -189,7 +189,17 @@ const Net = {
       return;
     }
     if (m.t === 'rs' && this.role === 'host') { Mirror.resync(); return; }
-    if (m.t === 'hi') { this.remoteName = String(m.name || '').slice(0, 16); status('connected', this.remoteName); }
+    if (m.t === 'hi') {
+      this.remoteName = String(m.name || '').slice(0, 16);
+      // los dos tienen que tener la misma version del juego (si no, no se entienden)
+      if (m.v !== window.BUILD) {
+        const msg = 'Versiones distintas: este dispositivo tiene la ' + window.BUILD + ' y ' + (this.remoteName || 'el otro') + ' la ' + (m.v || 'anterior a 2.2.2') +
+          '. Recarga la página en el que tenga la más antigua.';
+        status('error', msg);
+        return;
+      }
+      status('connected', this.remoteName);
+    }
     else if (this.role === 'guest' && (m.t === 'f' || m.t === 'ms' || m.t === 'me')) {
       // la escena del invitado tarda un momento en arrancar: lo que llegue antes se guarda
       if (!this.view) {

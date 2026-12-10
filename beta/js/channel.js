@@ -4,7 +4,7 @@
 window.CHANNEL = 'beta';
 // Version publicada: se anade a las URL de los recursos para que al actualizar no se usen
 // imagenes o codigo viejos guardados en la cache del navegador.
-window.BUILD = '2.2.1';
+window.BUILD = '2.2.2';
 (function () {
   if (window.CHANNEL !== 'beta') return;
   const ls = window.localStorage;
