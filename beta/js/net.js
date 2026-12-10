@@ -41,7 +41,7 @@ const Net = {
     try { if (this.call) this.call.close(); } catch (e) {}
     try { if (this.conn) this.conn.close(); } catch (e) {}
     try { if (this.peer) this.peer.destroy(); } catch (e) {}
-    Object.assign(this, { role: null, peer: null, conn: null, call: null, code: '', inState: {}, inEdges: {}, pending: [], playing: false, view: null });
+    Object.assign(this, { role: null, peer: null, conn: null, call: null, code: '', inState: {}, inEdges: {}, pending: [], playing: false, view: null, zbuf: {} });
     NetUI.video(null);
   },
 
@@ -160,10 +160,35 @@ const Net = {
     setTimeout(apply, 4000);
   },
 
-  send(m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) {} },
+  // PeerJS descarta (sin avisar) los mensajes de mas de ~16 KB: los grandes van en trozos
+  // de texto y el otro lado los vuelve a juntar
+  ZCHUNK: 3000,
+  send(m) {
+    try {
+      if (!this.conn || !this.conn.open) return;
+      const js = JSON.stringify(m);
+      if (js.length <= this.ZCHUNK) { this.conn.send(m); return; }
+      const id = (this.zid = (this.zid || 0) + 1);
+      const n = Math.ceil(js.length / this.ZCHUNK);
+      for (let i = 0; i < n; i++) this.conn.send({ t: 'z', id, i, n, d: js.slice(i * this.ZCHUNK, (i + 1) * this.ZCHUNK) });
+    } catch (e) {}
+  },
 
   onData(m, status) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === 'z') {
+      const z = this.zbuf || (this.zbuf = {});
+      const b = z[m.id] || (z[m.id] = { n: m.n, got: 0, parts: [] });
+      if (b.parts[m.i] === undefined) { b.parts[m.i] = m.d; b.got++; }
+      if (b.got === b.n) {
+        delete z[m.id];
+        let full = null;
+        try { full = JSON.parse(b.parts.join('')); } catch (e) {}
+        if (full) this.onData(full, status);
+      }
+      return;
+    }
+    if (m.t === 'rs' && this.role === 'host') { Mirror.resync(); return; }
     if (m.t === 'hi') { this.remoteName = String(m.name || '').slice(0, 16); status('connected', this.remoteName); }
     else if (this.role === 'guest' && (m.t === 'f' || m.t === 'ms' || m.t === 'me')) {
       // la escena del invitado tarda un momento en arrancar: lo que llegue antes se guarda

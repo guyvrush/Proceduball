@@ -53,6 +53,9 @@ const Mirror = {
 
   event(...a) { if (this.on) this.ev.push(a); },
 
+  // el invitado ha perdido algo: en el siguiente frame se manda la escena entera
+  resync() { if (this.last) this.last = new Map(); this.ord = ''; },
+
   // textura ampliada (franjas de los lados/arriba): el invitado la rehace igual
   recipe(key, r) { this.recipes[key] = r; },
 
@@ -270,7 +273,7 @@ class MirrorView {
         let o = this.objs.get(id);
         if (!o) {
           o = this.create(p);
-          if (!o) continue;
+          if (!o) { this.lostSome = true; continue; }
           o.__nid = id;
           this.objs.set(id, o);
         }
@@ -289,6 +292,12 @@ class MirrorView {
       this.scene.children.queueDepthSort();
     }
     if (m.e) for (const e of m.e) this.event(e);
+    // llegan cambios de objetos que no tenemos: se pide la escena entera (como mucho 1 vez/s)
+    if (this.lostSome) {
+      this.lostSome = false;
+      const now = performance.now();
+      if (!(now - (this.rsT || 0) < 1000)) { this.rsT = now; Net.send({ t: 'rs' }); }
+    }
   }
 
   event(e) {
