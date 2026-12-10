@@ -38,6 +38,7 @@ function A.music(key)
   A.muted, A.duckK = false, 1
   s:setVolume(A.musicVol)
   s:play()
+  s:setVolume(A.musicVol)
   A.current, A.key = s, key
 end
 
@@ -82,14 +83,18 @@ function A.sfx(key, vol)
   local s
   for _, c in ipairs(list) do if not c:isPlaying() then s = c; break end end
   if not s then s = list[1]; s:stop() end
-  s:setVolume(CFG.SFX_VOLUME * A.sfxK * (vol or 1))
+  -- LovePotion solo aplica el volumen a un sonido que ya suena (antes de play() lo guarda
+  -- pero no lo usa y el canal se queda con el volumen anterior): se fija despues de play()
+  local v = CFG.SFX_VOLUME * A.sfxK * (vol or 1)
+  s:setVolume(v)
   s:play()
+  s:setVolume(v)
 end
 
 -- un sonido aparte que se puede parar (el radiocasete)
 function A.one(key)
   local s = source(key, "stream")
-  if s then s:setVolume(A.sfxVol()); s:play() end
+  if s then s:setVolume(A.sfxVol()); s:play(); s:setVolume(A.sfxVol()) end
   return s
 end
 
