@@ -1,0 +1,9 @@
+0x10C884 void std::__fill_a1<tag_ndspWaveBuf*, tag_ndspWaveBuf>(tag_ndspWaveBuf*, tag_ndspWaveBuf*, tag_ndspWaveBuf const&) /opt/devkitpro/devkitARM/arm-none-eabi/include/c++/16.1.0/bits/stl_algobase.h:923 
+0x10CA68 love::Source<(love::Console::Platform)0>::Clone() /__w/Proceduball/Proceduball/lp/platform/ctr/source/objects/source_ext.cpp:118 
+0x1823F0 love::Source<(love::Console::Platform)0>* luax::CheckType<love::Source<(love::Console::Platform)0> >(lua_State*, int) /__w/Proceduball/Proceduball/lp/include/common/luax.hpp:189 
+0x2E9E08 luaD_precall ??:? 
+0x2F2338 luaV_gettable ??:? 
+0x2F301C luaV_execute ??:? 
+0x2F246C luaV_settable ??:? 
+0x2F301C luaV_execute ??:? 
+0x10C884 void std::__fill_a1<tag_ndspWaveBuf*, tag_ndspWaveBuf>(tag_ndspWaveBuf*, tag_ndspWaveBuf*, tag_ndspWaveBuf const&) /opt/devkitpro/devkitARM/arm-none-eabi/include/c++/16.1.0/bits/stl_algobase.h:923 
