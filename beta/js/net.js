@@ -193,11 +193,22 @@ const Net = {
     if (m.t === 'hi') {
       this.remoteName = String(m.name || '').slice(0, 16);
       // los dos tienen que tener la misma version del juego (si no, no se entienden)
-      const mine = (window.CHANNEL === 'beta' ? 'beta ' : 'demo ') + window.BUILD;
+      const myCh = window.CHANNEL === 'beta' ? 'beta' : 'demo';
+      const mine = myCh + ' ' + window.BUILD;
       if (m.v !== mine) {
-        const msg = 'Versiones distintas: este dispositivo tiene la ' + mine + ' y ' + (this.remoteName || 'el otro') + ' la ' + (m.v || 'anterior a 2.2.2') +
-          '. Recarga la página en el que tenga la más antigua.';
-        status('error', msg);
+        const who = this.remoteName || 'el otro dispositivo';
+        const [ch, ver] = String(m.v || '').split(' ');
+        if (!m.v) {
+          status('error', who + ' tiene una versión antigua del juego. Que lo reinicie para actualizarse y volved a probar.');
+        } else if (ch !== myCh) {
+          status('error', 'Uno está en la ' + myCh.toUpperCase() + ' y ' + who + ' en la ' + String(ch).toUpperCase() + ': abrid los dos la misma.');
+        } else if (this.cmpVer(ver, window.BUILD) > 0) {
+          // este es el desactualizado: se le ofrece actualizar ya
+          Net.close();
+          NetUI.needUpdate(ver, who);
+        } else {
+          status('error', who + ' tiene la versión ' + ver + ', más antigua que la tuya (' + window.BUILD + '). Le ha salido un aviso para reiniciar el juego y actualizarse; luego volved a conectar.');
+        }
         return;
       }
       status('connected', this.remoteName);
@@ -219,6 +230,13 @@ const Net = {
       this.inState = { move: c.move || 0, aim: c.aim || null, stance: !!c.stance, kAim: c.kAim || 0 };
       for (const k of this.EDGES) if (c[k]) this.inEdges[k] = true;
     } else if (m.t === 'end') this.lost();
+  },
+
+  // compara versiones tipo 2.10.3: >0 si a es mas nueva que b
+  cmpVer(a, b) {
+    const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+    return 0;
   },
 
   mirrorMsg(m) {
@@ -321,6 +339,15 @@ const NetUI = {
         else if (st === 'error') this.fail(v);
       }).catch(() => this.fail('No se pudo cargar la conexión (¿sin internet?)'));
     });
+  },
+
+  // el otro dispositivo tiene una version mas nueva: reiniciar el juego con la ultima
+  needUpdate(ver, who) {
+    this.body(`<div class="msg">${this.esc(who)} tiene una versión más nueva del juego (${this.esc(ver)}) y tú la ${this.esc(window.BUILD)}.</div>
+      <div class="msg">Reinicia el juego para actualizarte y volved a conectar.</div>
+      <button id="netUpd">REINICIAR Y ACTUALIZAR</button><button id="netBack" class="sec">VOLVER</button>`);
+    this.btn('netUpd', () => { location.replace(location.pathname + '?v=' + encodeURIComponent(ver) + '&t=' + Date.now()); });
+    this.btn('netBack', () => this.home());
   },
 
   fail(msg) {
