@@ -127,7 +127,8 @@ class GameScene extends Phaser.Scene {
     Touch.setMode(this.pdefs.filter((d) => d.type === 'human').length > 1 ? 'pads' : 'game');
     // en red: el invitado ve esta partida en directo; si se va, su personaje pasa a la CPU
     if (this.pdefs.some((d) => d.type === 'remote')) {
-      if (!Net.call) Net.startStream();
+      // cada dispositivo dibuja la partida: se manda la escena (no un video)
+      if (Net.VIDEO) { if (!Net.call) Net.startStream(); } else Mirror.start(this);
       Net.onLost = () => {
         for (const p of this.players) if (p.remote) { p.remote = false; p.cpu = true; }
         Toast.show('Se ha desconectado ' + (Net.remoteName || 'el invitado') + ': ahora juega la CPU', 3000);
@@ -436,28 +437,9 @@ class GameScene extends Phaser.Scene {
   // Copia de una textura alargada OY/2 px por arriba (top) y/o por abajo (bottom)
   // repitiendo en espejo sus filas del borde: rellena la franja extra del 16:10.
   extTexture(key, top, bottom) {
-    const e = CFG.OY / 2, ex = CFG.OX / 2;
-    if (!e && !ex) return key;
-    const k = key + '_ext';
-    if (this.textures.exists(k)) return k;
-    const src = this.textures.get(key).getSourceImage();
-    const w = src.width, h = src.height;
-    const H = h + e * (top + bottom);
-    const ct = this.textures.createCanvas(k, w + 2 * ex, H);
-    const c = ct.getContext();
-    const y0 = e * top;
-    c.drawImage(src, ex, y0);
-    for (let i = 0; i < e; i++) {
-      if (top) c.drawImage(src, 0, Math.min(i, h - 1), w, 1, ex, y0 - 1 - i, w, 1);
-      if (bottom) c.drawImage(src, 0, Math.max(h - 1 - i, 0), w, 1, ex, y0 + h + i, w, 1);
-    }
-    // a los lados: columnas en espejo
-    const cv = ct.getSourceImage();
-    for (let i = 0; i < ex; i++) {
-      c.drawImage(cv, ex + Math.min(i, w - 1), 0, 1, H, ex - 1 - i, 0, 1, H);
-      c.drawImage(cv, ex + Math.max(w - 1 - i, 0), 0, 1, H, ex + w + i, 0, 1, H);
-    }
-    ct.refresh();
+    if (!(CFG.OY / 2) && !(CFG.OX / 2)) return key;
+    const k = buildExtTexture(this, key, top, bottom, CFG.OX, CFG.OY);
+    Mirror.recipe(k, [key, top, bottom]);   // el invitado la rehace igual
     return k;
   }
 
@@ -553,7 +535,9 @@ class GameScene extends Phaser.Scene {
   setPaused(on) {
     this.paused = on;
     for (const o of this.traps) if (o.snd) { if (on) o.snd.pause(); else o.snd.resume(); }   // el radiocasete tambien se pausa
+    if (this.traps.some((o) => o.snd)) Mirror.event('radio', on ? 'p' : 'r');
     Touch.setPaused(on);
+    Mirror.event('tpause', on);
     this.pauseSel = 0;
     this.pausePage = 'main';
     this.pauseTexts.forEach((t) => t.setVisible(on));
@@ -1962,6 +1946,7 @@ class GameScene extends Phaser.Scene {
               o.snd.play();
               o.playT = 0;
               if (Music.current) Music.current.setVolume(Volume.musicLevel() * C.DUCK);
+              Mirror.event('radio', 1); Mirror.event('mvol', C.DUCK);
             }
             o.playT += dt;
             if (o.playT >= C.PLAY) this.stopRadio(o);   // se acaba la cancion: la musica vuelve
@@ -2074,6 +2059,7 @@ class GameScene extends Phaser.Scene {
     if (!o.snd) return;
     o.snd.stop(); o.snd.destroy(); o.snd = null;
     if (Music.current && !(this.traps || []).some((t) => t !== o && t.snd)) Music.current.setVolume(Volume.musicLevel());
+    Mirror.event('radio', 0); Mirror.event('mvol', 1);
   }
 
   clearTraps() {

@@ -28,6 +28,7 @@ const Music = {
   current: null,
   key: null,
   play(scene, key) {
+    if (typeof Mirror !== 'undefined') Mirror.event('music', key);    // coop inalambrico: suena tambien en el invitado
     if (this.key === key && this.current) return;
     this.stop();
     if (!scene.cache.audio.exists(key)) return;
@@ -41,6 +42,7 @@ const Music = {
     }
   },
   stop() {
+    if (typeof Mirror !== 'undefined') Mirror.event('music', null);
     if (this.current) { this.current.stop(); this.current.destroy(); }
     this.current = null;
     this.key = null;
@@ -49,6 +51,7 @@ const Music = {
 
 const Sfx = {
   play(scene, key, volume) {
+    if (typeof Mirror !== 'undefined') Mirror.event('sfx', key, volume);
     if (!scene.cache.audio.exists(key) || scene.sound.locked) return;
     if (Volume.sfx <= 0) return;
     scene.sound.play(key, { volume: Volume.sfxLevel() * (volume === undefined ? 1 : volume) });

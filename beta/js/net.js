@@ -1,14 +1,18 @@
 // Coop inalambrico entre dos dispositivos (beta).
 //
-// El anfitrion juega la partida de verdad y le manda al invitado la imagen y el sonido del
-// juego en directo (como una videollamada). El invitado solo manda sus botones. Asi todo lo
-// que pasa (bolas, jefes, trampas, menus) se ve igual en los dos sin duplicar la logica.
+// El anfitrion juega la partida de verdad. Antes le mandaba al invitado un video del juego;
+// ahora le manda la escena descrita con un lenguaje comun (ver mirror.js): cada objeto con su
+// ID y solo lo que cambia en cada frame, mas los sonidos como eventos. El invitado la dibuja con
+// sus propias imagenes, a su resolucion y casi sin retraso, y solo manda sus botones.
+// (Net.VIDEO = true vuelve al modo de video.)
 //
 // Para encontrarse se usa un codigo de 4 letras y el servidor publico gratuito de PeerJS; una
 // vez conectados, los dos dispositivos hablan directamente entre ellos (WebRTC).
 const Net = {
   LIB: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
   PREFIX: 'proceduball-b-',
+  VIDEO: false,        // true: el modo antiguo (el anfitrion manda un video de la partida)
+  view: null,          // invitado: MirrorView que reproduce la escena del anfitrion
   ALPHA: 'ABCDEFGHJKLMNPQRSTUVWXYZ',     // sin I ni O, que se confunden con 1 y 0
   role: null,          // 'host' | 'guest' | null
   peer: null, conn: null, call: null,
@@ -37,7 +41,7 @@ const Net = {
     try { if (this.call) this.call.close(); } catch (e) {}
     try { if (this.conn) this.conn.close(); } catch (e) {}
     try { if (this.peer) this.peer.destroy(); } catch (e) {}
-    Object.assign(this, { role: null, peer: null, conn: null, call: null, code: '', inState: {}, inEdges: {} });
+    Object.assign(this, { role: null, peer: null, conn: null, call: null, code: '', inState: {}, inEdges: {}, pending: [], playing: false, view: null });
     NetUI.video(null);
   },
 
@@ -122,7 +126,7 @@ const Net = {
     this.code = code;
     peer.on('error', (e) => status('error', e.type === 'peer-unavailable' ? 'No hay ninguna partida con el código ' + code : e.type === 'network' || e.type === 'server-error' ? 'No hay conexión con el servidor' : 'Error: ' + e.type));
     peer.on('open', () => {
-      const conn = peer.connect(this.PREFIX + code, { serialization: 'json' });
+      const conn = peer.connect(this.PREFIX + code, { serialization: 'json', reliable: true });
       this.conn = conn;
       conn.on('open', () => { this.role = 'guest'; conn.send({ t: 'hi', name: this.name() || 'Invitado' }); });
       conn.on('data', (m) => this.onData(m, status));
@@ -161,11 +165,36 @@ const Net = {
   onData(m, status) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hi') { this.remoteName = String(m.name || '').slice(0, 16); status('connected', this.remoteName); }
+    else if (this.role === 'guest' && (m.t === 'f' || m.t === 'ms' || m.t === 'me')) {
+      // la escena del invitado tarda un momento en arrancar: lo que llegue antes se guarda
+      if (!this.view) {
+        (this.pending || (this.pending = [])).push(m);
+        if (m.t === 'ms' && !this.playing) { this.playing = true; status('playing'); }
+        return;
+      }
+      this.mirrorMsg(m);
+    }
+    else if (m.t === 'pi') this.send({ t: 'po', ts: m.ts });           // ping: se devuelve tal cual
+    else if (m.t === 'po') { this.ping = Math.round(performance.now() - m.ts); }
     else if (m.t === 'in' && this.role === 'host') {
       const c = m.c || {};
       this.inState = { move: c.move || 0, aim: c.aim || null, stance: !!c.stance, kAim: c.kAim || 0 };
       for (const k of this.EDGES) if (c[k]) this.inEdges[k] = true;
     } else if (m.t === 'end') this.lost();
+  },
+
+  mirrorMsg(m) {
+    const v = this.view;
+    if (m.t === 'f') v.frame(m);
+    else if (m.t === 'ms') { v.reset(m); if (v.onStart) v.onStart(); }
+    else { v.reset(null); if (v.onEnd) v.onEnd(); }
+  },
+
+  attachView(v) {
+    this.view = v;
+    const q = this.pending || [];
+    this.pending = [];
+    for (const m of q) this.mirrorMsg(m);
   },
 
   lost() {
@@ -293,7 +322,8 @@ const NetUI = {
   },
 };
 
-// Escena del invitado: no dibuja nada (se ve el video del anfitrion), solo manda los botones
+// Escena del invitado: dibuja la partida a partir de lo que describe el anfitrion (MirrorView)
+// y le manda sus botones
 class NetGuestScene extends Phaser.Scene {
   constructor() { super('NetGuest'); }
   create() {
@@ -302,6 +332,24 @@ class NetGuestScene extends Phaser.Scene {
     Touch.setMode('game');
     Touch.setPaused(false);
     this.cameras.main.setBackgroundColor('#000000');
+    this.cameras.main.setScroll(-CFG.OX, -CFG.OY);   // mismas coordenadas que la partida
+    if (this.sound.locked && CFG.TOUCH) Toast.show('Toca la pantalla para activar el sonido', 3000);
+    this.wait = this.add.text(CFG.W / 2, CFG.H / 2, 'Esperando a que el anfitrión empiece la partida...', {
+      fontFamily: 'Consolas, "Courier New", monospace', fontSize: '20px', color: '#c4ccd8', stroke: '#000', strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(100);
+    const view = new MirrorView(this);
+    view.onStart = () => this.wait.setVisible(false);
+    view.onEnd = () => this.wait.setVisible(true);
+    Net.attachView(view);
+    // ida y vuelta de los mensajes (en la beta, abajo a la derecha)
+    this.pingText = this.add.text(CFG.W + 2 * CFG.OX - 6, CFG.H + 2 * CFG.OY - 4, '', {
+      fontFamily: 'Consolas, "Courier New", monospace', fontSize: '12px', color: '#9aa4b2', stroke: '#000', strokeThickness: 3,
+    }).setOrigin(1, 1).setDepth(100).setScrollFactor(0).setVisible(!!CFG.BETA);
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => {
+      Net.send({ t: 'pi', ts: performance.now() });
+      if (Net.ping !== undefined) this.pingText.setText('ping ' + Net.ping + ' ms');
+    } });
+    this.events.once('shutdown', () => { if (Net.view === view) Net.view = null; view.reset(null); });
   }
   update() {
     const c = Controls.poll();
