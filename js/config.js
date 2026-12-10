@@ -9,6 +9,17 @@ const CFG = {
 
   LIVES: 3,                   // corazones por vida
   CONTINUES: 3,               // vidas: al perderlas todas, Game Over y vuelta al inicio del acto
+  // varios jugadores: color de cada uno (marcador y etiqueta Pn) y tinte del sprite mientras
+  // no tengan personaje propio (el P1 sin tinte)
+  // personajes: mismas mecanicas, distinto aspecto (texturas con prefijo, salvo el prota)
+  CHARS: {
+    hero: { bump: { key: 'bump_hero', fallback: 'menu_w_hero2', right: true }, name: 'PROTA', trail: 0xffffff },
+    // bump: arte de la transicion entre fases del coop (choque de punos). key: imagen definitiva
+    // (aun por hacer), fallback: la del menu mientras tanto; right: si en el dibujo mira a la derecha
+    jedi: { bump: { key: 'bump_jedi', fallback: 'menu_w_it', right: false }, name: 'IT', trail: 0x7fd4ff, overlap: 9, sfxSlash: 'sfx_saber', sfxDashSlash: 'sfx_saber2', sfxSlashVol: 0.4, sfxFist: 'sfx_force', sfxFist2: 'sfx_force2', sfxFistVol: 0.6 },   // piernas con faldones algo mas grandes: el torso las solapa mas
+  },
+  PLAYER_COLORS: ['#ffd23f', '#5fd7ff', '#ff7ab6', '#7dff7a'],
+  PLAYER_TINTS: [null, 0x9fd8ff, 0xffb0d0, 0xb8ffb0],
   PLAYER_SPEED: 200,          // px/s
   WALK_STRIDE: 85,            // px que avanza en un ciclo de 8 pasos: mas alto = pasos mas lentos
                               // (40 = pies totalmente clavados; por encima deslizan un poco)
@@ -51,7 +62,7 @@ const CFG = {
       title: '¡A PUÑETAZO LIMPIO!',
       text: 'Devuélvele sus balones a golpes.\nPuños: B · CÍRCULO · tecla B',
       touchText: 'Devuélvele sus balones a golpes\ncon el botón del puño.',
-      icons: [{ key: 'combo2', label: 'PUÑO' }, { key: 'fball0', label: 'BALÓN', h: 48 }, { key: 'combo10', label: 'PATADA' }],
+      icons: [{ key: 'combo2', label: 'PUÑO' }, { key: 'fball0', label: 'BALÓN', h: 52 }],
     },
   },
 
@@ -176,9 +187,17 @@ const CFG = {
     [3],
     [2, 2],
     [3],          // 2-2: una sola bola azul (y los minions)
-    [3, 3],
+    [3],          // 3-1: una bola azul (y balones de practica)
     [3, 3, 2],
   ],
+
+  // Coop (2 o mas jugadores): algo mas de dificultad para compensar
+  COOP: {
+    MITOSIS_EVERY: 5,         // s sin romperse antes de dividirse (7 en single player)
+    FIRE_RATE: 1.2,           // demonio: 20% mas de bolas de fuego
+    BREED_EXTRA: 2,           // cabezon: minions de mas en cada tanda
+    FBALL_RATE: 1.2,          // vomitabalones: 20% mas de balones
+  },
 
   // --- Boss -----------------------------------------------------------------
   BOSS_EVERY: 3,              // niveles 3, 6, 9... son de boss
@@ -231,7 +250,7 @@ const CFG = {
     POINTS_HIT: 10,
     POINTS_KILL: 3000,
     // tamano visible de cada frame (pixeles del sprite) para la caja de choque
-    DIMS: { j0: [80, 92], j1: [90, 80], j2: [75, 111], j3: [79, 105], j4: [78, 123], j5: [88, 58], p0: [76, 92], p1: [75, 92], p2: [76, 92], p3: [77, 92], p4: [79, 92] },
+    DIMS: { j0: [80, 92], j1: [89, 70], j2: [72, 104], j3: [76, 96], j4: [76, 108], j5: [90, 51], p0: [78, 94], p1: [78, 94], p2: [77, 97], p3: [78, 96], p4: [80, 94] },
   },
   // Boss del acto 3 (fase 3-3): la cabeza que vomita balones. Vuela rapido por la mitad de
   // arriba y escupe balones que rebotan por toda la pantalla. Arpon o navaja: revientan el
@@ -244,17 +263,27 @@ const CFG = {
     Y_MIN: 235, Y_MAX: 295,   // altura de la barbilla: siempre en la mitad de arriba
     MOVE_SPEED: 560,
     MOVE_TIME: [1.1, 1.9],    // vuela de un sitio a otro este rato antes de vomitar
-    VOMIT: [0.15, 0.35, 0.45, 0.35, 0.3, 0.45],   // duracion de cada frame del vomito (v0..v5)
+    VOMIT: [0.07, 0.12, 0.16, 0.12, 0.12, 0.28],   // duracion de cada frame del vomito (v0..v5): fluido, sin pararse en cada mueca
     MAX_BALLS: 4,
     BALL_SPEED: 330,
-    BALL_SCALE: 2.2,
-    BALL_R: 21,               // radio del balon en pantalla
+    BALL_SCALE: 2.42,
+    BALL_R: 23,               // radio del balon en pantalla
     DEFLECT_SPEED: 1.35,      // al devolverlo va mas rapido, directo al boss
     DEFLECT_DMG: 5,           // 10% de la vida
     SHOT_DMG: 1,              // 2% de la vida
     MARGIN: 80,
     POINTS_HIT: 10,
     POINTS_KILL: 4000,
+    // Trampas que vomita en vez de un balon (cada vez mas a menudo segun pierde vida):
+    // bomba TLU (si la golpeas te explota; si no, explota a los 3 s), viga "Lamas" (cae de
+    // pie y vuelca hacia ti: apartate con un dash) y radiocasete (ondas a ras de suelo: salta).
+    TRAPS: {
+      CHANCE: [0.2, 0.55],    // probabilidad de trampa con toda la vida -> casi sin vida
+      KINDS: ['bomb', 'beam', 'radio'],
+      BOMB: { FUSE: 3, SWELL: 0.45, RADIUS: 72, SCALE: 2, GRAVITY: 2000, BOUNCE: 0.3 },   // cae a plomo y da rebotitos de metal; SWELL: lo que tarda en hincharse
+      BEAM: { LEN: 240, SCALE: 1, OUT: 0.8, STAND: 0.55, TOPPLE: 0.7, LIE: 1.0, GRAVITY: 1400 },
+      RADIO: { SCALE: 1, PLAY: 7.2, EVERY: 1.4, SPEED: 330, WAVE_H: 34, GRAVITY: 900, DUCK: 0.25 },   // suena 7,2 s (y baja la musica); una onda cada EVERY
+    },
   },
 
   // Punetazos y patadas (desde el acto 3): B del mando / circulo / tecla B.
@@ -267,7 +296,7 @@ const CFG = {
       { frames: ['combo6', 'combo7', 'combo8'], dur: [0.05, 0.11, 0.07], hit: 1, REACH: 50, TOP: 74, BOT: 38 },
       { frames: ['combo9', 'combo10', 'combo11'], dur: [0.08, 0.15, 0.09], hit: 1, REACH: 66, TOP: 86, BOT: 16, finisher: true },
     ],
-    AIR: { frames: ['fist_a'], dur: [0.32], hit: 0, REACH: 48, TOP: 80, BOT: -6 },
+    AIR: { frames: ['combo9', 'combo10'], dur: [0.06, 0.28], hit: 1, REACH: 64, TOP: 80, BOT: -6 },   // en el aire: siempre patada
     COMBO: 0.35,              // tiempo para encadenar el siguiente golpe
     BUFFER: 0.3,              // una pulsacion durante el golpe se guarda para el siguiente
     COOLDOWN: 0.15,           // tras la patada final
@@ -277,13 +306,30 @@ const CFG = {
   // Malabares con los balones del boss: cada golpe lo congela en el aire un momento; si
   // sigues el combo le vuelves a dar. Al soltarlo (o con la patada final) sale disparado
   // hacia el boss, mas rapido cuantos mas golpes lleve.
+  // Balones de practica en fases sin boss (para aprender a devolverlos)
+  FBALL_WAVES: {
+    '3-1': { EVERY: [5, 8], MAX: 2, FIRST: 3 },
+  },
+
   JUGGLE: {
     HOLD: 0.45,               // lo que se queda congelado tras cada golpe
     LAUNCH_BASE: 1.35,        // velocidad de salida (x velocidad normal del balon)
     LAUNCH_PER_HIT: 0.3,      // + esto por cada golpe extra
+    AIM_MAX: 0.55,            // autoapuntado: como mucho se desvia esto (rad) de la direccion del golpe
+    UP: -0.12,                // sin objetivo delante sale un pelin hacia arriba
+    BOSS_MAX_ANGLE: 1.4,      // si el boss esta delante y no hay que mandarlo casi vertical (80 grados), va a por el
+    HOMING: 2.6,              // y lo persigue un poco (giro en rad/s) mientras siga delante
     HIT_POINTS: 100,
     CHAIN_TIME: 3,            // segundos para enlazar el multiplicador con otro golpe
     BONUS_TIME: 10,           // luego multiplica tus puntos durante este rato
+  },
+
+  // Jefe sorpresa: al derrotar al boss del acto 3 el estadio se vuelve infernal y aparece
+  // el demonio final (de momento con los sprites del demonio del acto 1).
+  FINALE: {
+    ACT: 3,
+    BG: 'bg_act3_hell', GROUND: 'ground_act3_hell',
+    NAME: 'EL DEMONIO FINAL',
   },
 
   RUMBLE_STOMP: { ms: 450, weak: 1, strong: 1 },   // la cabeza cae al suelo
@@ -337,6 +383,10 @@ CFG.DEMO_LAST_ACT = CFG.BETA ? 3 : 1;
 
 CFG.ASPECT = (() => { try { return localStorage.getItem('burbujas.aspect') || 'auto'; } catch (e) { return 'auto'; } })();
 CFG.autoOY = () => {
+  // en el movil siempre se juega en horizontal: nunca franjas arriba/abajo. Antes, si la app se
+  // abria con el telefono aun en vertical, salia un formato "alto" que luego quedaba con bandas
+  // negras a los lados al girarlo
+  if (CFG.TOUCH) return 0;
   let a = window.innerWidth / Math.max(1, window.innerHeight);
   // ventana (casi) a pantalla completa: manda la forma de la pantalla
   if (screen.width && screen.height && window.innerWidth >= screen.width * 0.9 && window.innerHeight >= screen.height * 0.85) {
@@ -367,9 +417,15 @@ CFG.viewSize = () => {
   const h = (r && r.height) || document.documentElement.clientHeight || window.innerHeight;
   return { w, h };
 };
+CFG.standalone = () => !!(navigator.standalone || (window.matchMedia && (window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches)));
 CFG.autoOX = () => {
   const v = CFG.viewSize();
-  const a = v.w / Math.max(1, v.h);
+  let a = v.w / Math.max(1, v.h);
+  // abierta como app (icono en la pantalla de inicio) ocupa toda la pantalla: se usa la forma
+  // de la pantalla, que no depende de que el navegador haya terminado de medir al arrancar
+  if (CFG.TOUCH && CFG.standalone() && screen.width && screen.height) {
+    a = Math.max(a, Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height));
+  }
   if (!(a > 1.8)) return 0;
   return Math.min(240, Math.max(0, Math.round((CFG.H * a - CFG.W) / 2)));
 };

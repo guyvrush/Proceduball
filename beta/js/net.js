@@ -61,7 +61,7 @@ const Net = {
         if (this.conn) { conn.close(); return; }          // solo un invitado
         this.conn = conn;
         conn.on('open', () => {
-          conn.send({ t: 'hi', name: this.name() || 'Anfitrión', v: window.BUILD });
+          conn.send({ t: 'hi', name: this.name() || 'Anfitrión', v: (window.CHANNEL === 'beta' ? 'beta ' : 'demo ') + window.BUILD });
         });
         conn.on('data', (m) => this.onData(m, status));
         conn.on('close', () => this.lost());
@@ -128,7 +128,7 @@ const Net = {
     peer.on('open', () => {
       const conn = peer.connect(this.PREFIX + code, { serialization: 'json', reliable: true });
       this.conn = conn;
-      conn.on('open', () => { this.role = 'guest'; conn.send({ t: 'hi', name: this.name() || 'Invitado', v: window.BUILD }); });
+      conn.on('open', () => { this.role = 'guest'; conn.send({ t: 'hi', name: this.name() || 'Invitado', v: (window.CHANNEL === 'beta' ? 'beta ' : 'demo ') + window.BUILD }); });
       conn.on('data', (m) => this.onData(m, status));
       conn.on('close', () => this.lost());
     });
@@ -193,8 +193,9 @@ const Net = {
     if (m.t === 'hi') {
       this.remoteName = String(m.name || '').slice(0, 16);
       // los dos tienen que tener la misma version del juego (si no, no se entienden)
-      if (m.v !== window.BUILD) {
-        const msg = 'Versiones distintas: este dispositivo tiene la ' + window.BUILD + ' y ' + (this.remoteName || 'el otro') + ' la ' + (m.v || 'anterior a 2.2.2') +
+      const mine = (window.CHANNEL === 'beta' ? 'beta ' : 'demo ') + window.BUILD;
+      if (m.v !== mine) {
+        const msg = 'Versiones distintas: este dispositivo tiene la ' + mine + ' y ' + (this.remoteName || 'el otro') + ' la ' + (m.v || 'anterior a 2.2.2') +
           '. Recarga la página en el que tenga la más antigua.';
         status('error', msg);
         return;

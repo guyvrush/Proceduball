@@ -128,7 +128,7 @@ class MenuScene extends Phaser.Scene {
 
   // Aceptar la opcion seleccionada
   pick() {
-    const startsGame = (this.page === 'players' && this.sel === 0 && !CFG.BETA) || (this.page === 'char' && this.sel < Object.keys(CFG.CHARS).length);
+    const startsGame = (this.page === 'char' && this.sel < Object.keys(CFG.CHARS).length);
     if (!startsGame) Sfx.play(this, 'sfx_accept');
     this.activate(0);
   }
@@ -145,7 +145,7 @@ class MenuScene extends Phaser.Scene {
       if (Touch.enabled) return this.optIds().length > 1 ? ['EMPEZAR', 'OPCIONES'] : ['EMPEZAR'];
       return ['EMPEZAR', 'OPCIONES', 'SALIR'];
     }
-    if (this.page === 'players') return ['SINGLE PLAYER', CFG.BETA ? 'COOP' : 'COOP (BLOQUEADO)', 'VOLVER'];
+    if (this.page === 'players') return ['SINGLE PLAYER', 'COOP', 'VOLVER'];
     if (this.page === 'mate') return ['1 JUGADOR + CPU', '2 JUGADORES', 'INALÁMBRICO', 'VOLVER'];
     if (this.page === 'sound') return ['MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'VOLVER'];
     if (this.page === 'char') return [];
@@ -172,7 +172,7 @@ class MenuScene extends Phaser.Scene {
     const list = this.items();
     this.sel = Phaser.Math.Clamp(this.sel, 0, list.length - 1);
     this.itemTexts.forEach((t, i) => {
-      const locked = this.page === 'players' && i === 1 && !CFG.BETA;
+      const locked = false;
       t.setText(list[i] ? (i === this.sel ? '▶ ' + list[i] + ' ◀' : list[i]) : '');
       t.setColor(locked ? '#7a7f8c' : i === this.sel ? '#ffd23f' : '#ffffff');
       t.setFontSize(this.page === 'main' ? 28 : this.page === 'options' && list.length > 5 ? 19 : 22);
@@ -383,11 +383,10 @@ class MenuScene extends Phaser.Scene {
     if (this.page === 'players') {
       if (dir) return;
       if (this.sel === 0) {
-        // en la beta se elige personaje antes de empezar
-        if (CFG.BETA) { this.pending = { level: this.startAt(), players: [{ type: 'human' }] }; this.charBack = 'players'; this.go('char'); }
-        else this.startGame({ level: this.startAt() });
+        // se elige personaje antes de empezar
+        this.pending = { level: this.startAt(), players: [{ type: 'human' }] }; this.charBack = 'players'; this.go('char');
       }
-      else if (this.sel === 1) { if (CFG.BETA) this.go('mate'); else Toast.show('COOP: próximamente', 1800); }
+      else if (this.sel === 1) this.go('mate');
       else if (this.testLevel) this.scene.start('LevelSelect');
       else this.go('main');
       return;

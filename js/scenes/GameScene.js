@@ -7,11 +7,133 @@ class GameScene extends Phaser.Scene {
 
   init(data) {
     this.firstLevel = (data && data.level) || 1;
+    // jugadores: [{ type: 'human' | 'cpu' }]; modo: classic (1 jugador) | coop | versus
+    this.pdefs = (data && data.players) || [{ type: 'human' }];
+    this.mode = (data && data.mode) || 'classic';
+  }
+
+  // Lo propio de cada jugador vive en su objeto; estas propiedades apuntan al jugador "en
+  // curso" (this.player), asi el codigo de un jugador sirve para varios.
+  get shot() { return this.player ? this.player.shot : null; }
+  set shot(v) { if (this.player) this.player.shot = v; }
+  get hearts() { return this.player ? this.player.hearts : 0; }
+  set hearts(v) { if (this.player) this.player.hearts = v; }
+  get continues() { return this.player ? this.player.continues : 0; }
+  set continues(v) { if (this.player) this.player.continues = v; }
+  get score() { return this.player ? this.player.score : 0; }
+  set score(v) { if (this.player) this.player.score = v; }
+  get legsSpr() { return this.player.legsSpr; }
+  get playerSpr() { return this.player.playerSpr; }
+
+  makePlayer(i, d) {
+    const p = { x: CFG.W / 2, inv: 0, hurt: 0, face: 1, poseT: 0, walkDist: 0, moving: false, aimIdx: null, shotIdx: null,
+      h: 0, vy: 0, vx: 0, air: false, land: 0, flashT: 0, flashX: 0, flashY: 0, dashT: -1, dashCd: 0, dashDir: 1, slashT: 0, slashCd: 0, fistT: 0, fistCd: 0, comboT: 0, fistStep: 0, fistEl: 0, comboNext: 0, fistDir: 1,
+      idx: i, cpu: d.type === 'cpu', remote: d.type === 'remote', char: CFG.CHARS[d.char] ? d.char : 'hero', shot: null, hearts: CFG.LIVES, continues: CFG.CONTINUES, score: 0, downT: 0, out: false,
+      color: CFG.PLAYER_COLORS[i], tint: CFG.PLAYER_TINTS[i], slashHits: new Set(), fistHits: new Set(), c: null };
+    // Al andar el jugador son dos capas: piernas (ciclo de pasos) y torso
+    // (apuntando o no). Quieto, saltando, etc. es un unico sprite.
+    p.legsSpr = this.add.image(0, 0, 'legs0').setOrigin(0.5, 1).setDepth(5 - i * 0.02).setVisible(false);
+    p.playerSpr = this.add.image(0, 0, 'idle0').setOrigin(0.5, 1).setDepth(5.5 - i * 0.02);
+    // tinte solo si otro jugador anterior lleva el mismo personaje
+    if (!this.pdefs.slice(0, i).some((o) => (o.char || 'hero') === p.char)) p.tint = null;
+    if (p.tint) { p.legsSpr.setTint(p.tint); p.playerSpr.setTint(p.tint); }
+    return p;
+  }
+
+  // textura del personaje del jugador en curso (el prota usa los nombres sin prefijo)
+  ck(key, p) {
+    const c = (p || this.player).char;
+    if (c === 'hero') return key;
+    const k = c + '_' + key;
+    return this.textures.exists(k) ? k : key;
+  }
+
+  pmeta(key) {
+    return SPRITE_META[this.ck(key)] || SPRITE_META[key];
+  }
+
+  coop() { return this.players && this.players.length > 1; }
+
+  activePlayers() { return this.players.filter((p) => !p.out && !(p.downT > 0)); }
+
+  nearestPlayer(x) {
+    let best = null;
+    for (const p of this.activePlayers()) if (!best || Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
+    return best;
+  }
+
+  // A quien persiguen el jefe y sus ataques: cambia cada pocos segundos entre los que juegan
+  targetPlayer(dt) {
+    const act = this.activePlayers();
+    if (!act.length) return this.target || this.players[0];
+    this.targetT = (this.targetT || 0) - dt;
+    if (!this.target || !act.includes(this.target) || this.targetT <= 0) {
+      this.target = act.length > 1 ? Phaser.Utils.Array.GetRandom(act) : act[0];
+      this.targetT = Phaser.Math.FloatBetween(3, 6);
+    }
+    return this.target;
+  }
+
+  respawn(p) {
+    p.hearts = CFG.LIVES;
+    p.inv = CFG.START_INVULNERABLE + 0.6;
+    p.hurt = 0; p.poseT = 0; p.downT = 0;
+    Object.assign(p, { h: 0, vy: 0, vx: 0, air: false, land: 0, knock: 0, dashT: -1, dashSlash: false, slashT: 0, fistT: 0 });
+    this.spark(p.x, CFG.FLOOR - 40, p.color, 14);
+  }
+
+  // Marcador de un jugador: cara con sus vidas a la izquierda y corazones a la derecha.
+  // Con varios jugadores, P1 a la izquierda, P2 a la derecha (P3 y P4 hacia el centro), los
+  // puntos debajo de los corazones y la etiqueta Pn en el subsuelo, siguiendo al jugador.
+  makeHud(p) {
+    const n = this.players.length, i = p.idx;
+    const font = { fontFamily: 'Consolas, "Courier New", monospace', color: '#ffffff', stroke: '#000000', strokeThickness: 5, fontStyle: 'bold' };
+    const fs = n > 1 ? 0.6 : 0.78;
+    const fw = 88 * fs;
+    const bw = fw + 54 + CFG.LIVES * 30;
+    const left = i % 2 === 0, k = Math.floor(i / 2);
+    const x0 = (left ? 6 + k * (bw + 16) : CFG.W - 6 - bw - k * (bw + 16)) + CFG.OX;
+    const hud = { x0, fs };
+    hud.face = this.add.image(x0, 2, this.ck('face', p)).setOrigin(0, 0).setScale(fs).setDepth(9).setScrollFactor(0);
+    if (p.tint) hud.face.setTint(p.tint);
+    hud.cont = this.add.text(x0 + fw + 2, n > 1 ? 4 : 10, '', { ...font, fontSize: n > 1 ? '22px' : '26px' }).setDepth(9).setScrollFactor(0);
+    hud.hearts = [];
+    for (let j = 0; j < CFG.LIVES; j++) {
+      hud.hearts.push(this.add.image(x0 + fw + 50 + j * 30, n > 1 ? 6 : 12, 'heart').setOrigin(0, 0).setScale(2.4).setDepth(9).setScrollFactor(0));
+    }
+    if (n > 1) {
+      hud.score = this.add.text(x0 + fw + 2, 32, '', { ...font, fontSize: '18px', color: p.color, strokeThickness: 4 }).setDepth(9).setScrollFactor(0);
+      hud.tag = this.add.text(0, 0, 'P' + (i + 1) + (p.cpu ? ' CPU' : ''), { ...font, fontSize: '15px', color: p.color, strokeThickness: 4 }).setOrigin(0.5).setDepth(9);
+      hud.label = this.add.text(x0 + 2, 2 + 94 * fs - 2, 'P' + (i + 1), { ...font, fontSize: '13px', color: p.color, strokeThickness: 3 }).setOrigin(0, 1).setDepth(9.1).setScrollFactor(0);
+    }
+    p.hud = hud;
+  }
+
+  updateHud() {
+    for (const p of this.players) {
+      const h = p.hud;
+      h.cont.setText('×' + Math.max(p.continues, 0));
+      h.hearts.forEach((hrt, i) => hrt.setTexture(i < p.hearts && !p.out ? 'heart' : 'heart_empty'));
+      const sad = p.hurt > 0 || p.downT > 0 || p.out || (this.players.length === 1 && (this.state === 'down' || this.state === 'over'));
+      h.face.setTexture(this.ck(sad ? 'face_hurt' : 'face', p)).setAlpha(p.out ? 0.45 : 1);
+      if (h.score) h.score.setText(String(p.score).padStart(6, '0'));
+    }
   }
 
   create() {
     Controls.attach(this);
-    Touch.setMode('game');
+    // en el coop del movil se juega con mandos: sin controles tactiles en pantalla
+    if (this.sound.locked && CFG.TOUCH) Toast.show('Toca la pantalla para activar el sonido', 3000);
+    Touch.setMode(this.pdefs.filter((d) => d.type === 'human').length > 1 ? 'pads' : 'game');
+    // en red: el invitado ve esta partida en directo; si se va, su personaje pasa a la CPU
+    if (this.pdefs.some((d) => d.type === 'remote')) {
+      // cada dispositivo dibuja la partida: se manda la escena (no un video)
+      if (Net.VIDEO) { if (!Net.call) Net.startStream(); } else Mirror.start(this);
+      Net.onLost = () => {
+        for (const p of this.players) if (p.remote) { p.remote = false; p.cpu = true; }
+        Toast.show('Se ha desconectado ' + (Net.remoteName || 'el invitado') + ': ahora juega la CPU', 3000);
+      };
+    }
     this.events.once('shutdown', () => Touch.setPaused(false));
     // Fondo del acto (pantalla completa) y sus trabajadores
     this.cameras.main.setScroll(-CFG.OX, -CFG.OY);   // franjas extra: arriba/abajo (16:10) o a los lados (movil)
@@ -28,19 +150,15 @@ class GameScene extends Phaser.Scene {
     this.hud = this.add.graphics().setDepth(9).setScrollFactor(0).setPosition(CFG.OX, 0);    // barra del boss
 
     this.level = this.firstLevel;
-    this.score = 0;
-    this.hearts = CFG.LIVES;
-    this.continues = CFG.CONTINUES;
-    this.player = { x: CFG.W / 2, inv: 0, hurt: 0, face: 1, poseT: 0, walkDist: 0, moving: false, aimIdx: null, shotIdx: null,
-      h: 0, vy: 0, vx: 0, air: false, land: 0, flashT: 0, flashX: 0, flashY: 0, dashT: -1, dashCd: 0, dashDir: 1, slashT: 0, slashCd: 0, fistT: 0, fistCd: 0, comboT: 0, fistStep: 0, fistEl: 0, comboNext: 0, fistDir: 1 };
+    this.players = this.pdefs.map((d, i) => this.makePlayer(i, d));
+    this.player = this.players[0];
+    this.target = this.player;
     this.fballs = [];
+    this.traps = [];
+    this.trapG = this.add.graphics().setDepth(4.7);   // ondas del radiocasete y explosiones
     this.chain = { n: 0, t: 0, pop: 0 };
     this.scoreMult = 1; this.scoreMultT = 0;
-    // Al andar el jugador son dos capas: piernas (ciclo de pasos) y torso
-    // (apuntando o no). Quieto, saltando, etc. es un unico sprite.
-    this.legsSpr = this.add.image(0, 0, 'legs0').setOrigin(0.5, 1).setDepth(5).setVisible(false);
-    this.playerSpr = this.add.image(0, 0, 'idle0').setOrigin(0.5, 1).setDepth(5.5);
-    this.shot = null;          // { x0, y0, dx, dy, len } - solo un arpon a la vez
+    // arpon de cada jugador: p.shot = { x0, y0, dx, dy, len } - solo uno a la vez por jugador
     this.balls = [];           // { x, y, vx, vy, size, seq }
     this.enemies = [];         // enemigos de tierra { x, dir, hp, spd, hurt, spr }
     this.seenIntros = new Set();
@@ -52,24 +170,29 @@ class GameScene extends Phaser.Scene {
     this.state = 'play';       // play | clear | down (perdio una vida) | over
     this.timer = 0;
     this.paused = false;
+    this.events.once('shutdown', () => this.clearTraps());   // que el radiocasete no siga sonando en el menu
 
     const font = { fontFamily: 'Consolas, "Courier New", monospace', color: '#ffffff' };
     // HUD: retrato + vidas a la izquierda, puntos en el centro, corazones a la derecha
     const stroke = { stroke: '#000000', strokeThickness: 5 };
-    this.hudFace = this.add.image(6 + CFG.OX, 2, 'face').setOrigin(0, 0).setDepth(9).setScrollFactor(0);
-    this.hudCont = this.add.text(100 + CFG.OX, 30, '', { ...font, fontSize: '30px', fontStyle: 'bold', ...stroke }).setDepth(9).setScrollFactor(0);
+    for (const p of this.players) this.makeHud(p);
     this.hudScore = this.add.text(CFG.W / 2 + CFG.OX, 8, '', { ...font, fontSize: '26px', fontStyle: 'bold', ...stroke }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
     // multiplicador de puntos activo (tras un combo con los balones)
     this.hudMult = this.add.text(CFG.W / 2 + CFG.OX + 92, 10, '', { ...font, fontSize: '20px', fontStyle: 'bold', color: '#ffd23f', ...stroke }).setOrigin(0, 0).setDepth(9).setScrollFactor(0);
     // el xN grande junto al balon golpeado
     this.chainText = this.add.text(0, 0, '', { ...font, fontSize: '34px', fontStyle: 'bold', color: '#ffe14d', stroke: '#2a1200', strokeThickness: 6 }).setOrigin(0, 1).setDepth(8).setVisible(false);
     this.hudLevel = this.add.text(CFG.W / 2 + CFG.OX, 40, '', { ...font, fontSize: '15px', color: '#c4ccd8', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(9).setScrollFactor(0);
-    this.hudHearts = [];
-    for (let i = 0; i < CFG.LIVES; i++) {
-      this.hudHearts.push(this.add.image(CFG.W + CFG.OX - 12 - (CFG.LIVES - 1 - i) * 40, 10, 'heart').setOrigin(1, 0).setScale(3).setDepth(9).setScrollFactor(0));
-    }
     this.hudBoss = this.add.text(CFG.W / 2 + CFG.OX, 54, '', { ...font, fontSize: '13px', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10).setScrollFactor(0);
     this.banner = this.add.text(CFG.W / 2, CFG.H / 2 - 30, '', { ...font, fontSize: '54px', fontStyle: 'bold', align: 'center', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(10);
+    // menu de pausa: continuar, sonido (musica, efectos, volver) y salir al menu
+    this.pauseTexts = [0, 1, 2, 3].map((i) => {
+      const t = this.add.text(CFG.W / 2, CFG.H / 2 + 22 + i * 38, '', { ...font, fontSize: '24px', fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(61).setVisible(false);
+      t.setInteractive().on('pointerdown', () => { if (!this.paused) return; this.pauseSel = i; this.pausePick(0); });
+      return t;
+    });
+    this.pauseSel = 0;
+    // velo oscuro detras del menu de pausa, por encima de todo lo demas
+    this.pauseDim = this.add.rectangle(CFG.W / 2, CFG.H / 2, CFG.W + 2 * CFG.OX + 40, CFG.H + 2 * CFG.OY + 40, 0x000000, 0.55).setDepth(60).setVisible(false);
     this.subBanner = this.add.text(CFG.W / 2, CFG.H / 2 + 40, '', { ...font, fontSize: '20px', color: '#c4ccd8', align: 'center', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
 
     this.startLevel();
@@ -78,25 +201,110 @@ class GameScene extends Phaser.Scene {
   // --------------------------------------------------------------------------
   // Niveles
   // --------------------------------------------------------------------------
+  // Paso de fase. En el coop, al pasar de un acto al siguiente: transicion de choque de punos. El J1 entra por la izquierda y el
+  // J2 por la derecha; al chocar, impacto y la pantalla a blanco con los dos en silueta gris;
+  // se separan y salen, se prepara la fase siguiente detras del blanco y el blanco se desvanece.
+  nextLevel() {
+    // solo al cambiar de acto (tras ganar al jefe), para darle valor; entre fases normales no
+    const actEnd = actOf(this.level + 1) !== actOf(this.level);
+    this.refillLives(actEnd);
+    const two = this.players.length > 1 && actEnd ? this.players.slice(0, 2) : null;
+    const art = two && two.map((p) => {
+      const b = CFG.CHARS[p.char].bump;
+      const key = this.textures.exists(b.key) ? b.key : b.fallback;
+      return this.textures.exists(key) ? { key, right: b.right } : null;
+    });
+    if (!art || art.some((a) => !a)) { this.level++; this.startLevel(); return; }
+    this.bumpLock = true;
+    this.showBanner('', '');                         // que ningun cartel tape el choque
+    const W = CFG.W, H = CFG.H, OX = CFG.OX, cx = W / 2;
+    const imgs = art.map((a, i) => {
+      const left = i === 0;
+      // apoyados en el borde de abajo: el dibujo los corta por la cintura
+      const im = this.add.image(0, H + CFG.OY, a.key).setDepth(72);
+      im.setScale(H / im.height);
+      im.setFlipX(left !== a.right);                 // el de la izquierda mira a la derecha y viceversa
+      im.setOrigin(left ? 1 : 0, 1);
+      // los punos se encuentran en el centro (con algo de solape, el puno de cada dibujo va en su borde)
+      im.meetX = cx + (left ? 1 : -1) * im.displayWidth * (a.key.startsWith('bump_') ? 0.01 : 0.06);
+      im.outX = left ? -OX - 20 : W + OX + 20;
+      im.x = im.outX;
+      return im;
+    });
+    const white = this.add.rectangle(cx, H / 2, W + 2 * OX + 40, H + 2 * CFG.OY + 40, 0xffffff, 1).setDepth(71).setAlpha(0);
+    const burst = this.add.graphics().setDepth(73).setPosition(cx, H / 2);
+    // entrada en dos tiempos: la primera mitad del recorrido despacio, para ver bien las
+    // ilustraciones, y la segunda rapida hasta el choque
+    // y una pausa casi quietos, encarados, antes del golpe (para que se aprecien los dibujos)
+    const SLOW = 1300, HOLD = 900, FAST = 200;
+    // (la "mitad" es la del recorrido visible: al 50 % exacto aun no se ven las caras)
+    imgs.forEach((im) => {
+      im.midX = im.outX + (im.meetX - im.outX) * 0.72;
+      im.holdX = im.outX + (im.meetX - im.outX) * 0.77;
+    });
+    this.tweens.chain({ targets: imgs, tweens: [
+      { x: (t, k, v, i) => imgs[i].midX, duration: SLOW, ease: 'Sine.easeOut' },
+      { x: (t, k, v, i) => imgs[i].holdX, duration: HOLD, ease: 'Sine.easeInOut' },
+      { x: (t, k, v, i) => imgs[i].meetX, duration: FAST, ease: 'Cubic.easeIn' },
+    ] });
+    this.time.delayedCall(SLOW + HOLD + FAST, () => {
+      // impacto: destello blanco, siluetas grises, estallido y temblor
+      white.setAlpha(1);
+      imgs.forEach((im) => im.setTintFill(0x8c8c98));
+      this.cameras.main.shake(260, 0.012);
+      Controls.rumble(220, 0.6, 1);
+      Sfx.play(this, 'sfx_pop', 1);
+      Sfx.play(this, 'sfx_hurt', 0.5);
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2, r0 = 30, r1 = 140 + (k % 2) * 70;
+        burst.lineStyle(k % 2 ? 6 : 10, 0x8c8c98, 1).lineBetween(Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * r1, Math.sin(a) * r1);
+      }
+      this.tweens.add({ targets: burst, alpha: 0, scale: 1.15, duration: 380 });
+      // detras del blanco ya se prepara la fase siguiente
+      this.level++;
+      this.startLevel();
+      this.tweens.add({ targets: imgs, x: (t, k, v, i) => imgs[i].outX, delay: 260, duration: 560, ease: 'Cubic.easeIn' });
+      this.tweens.add({
+        targets: white, alpha: 0, delay: 700, duration: 520, ease: 'Sine.easeIn',
+        onComplete: () => { imgs.forEach((im) => im.destroy()); white.destroy(); burst.destroy(); this.bumpLock = false; },
+      });
+    });
+  }
+
+  // Vidas al pasar de fase. Al empezar acto (tras ganar al jefe), todos con las vidas llenas,
+  // tambien en single player. En el coop, entre fases del mismo acto, el que se habia quedado
+  // sin vidas vuelve con 1.
+  refillLives(actEnd) {
+    for (const p of this.players) {
+      if (actEnd) Object.assign(p, { continues: CFG.CONTINUES, hearts: CFG.LIVES, out: false, downT: 0 });
+      else if (p.out) Object.assign(p, { continues: 1, hearts: CFG.LIVES, out: false, downT: 0 });
+    }
+  }
+
   startLevel() {
     this.clearFires();
     for (const it of this.items || []) it.spr.destroy();
     this.items = [];
     this.destroyBoss();
-    this.shot = null;
     this.balls = [];
     this.clearEnemies();
     this.seq = 0;
     this.levelT = 0;
     this.lastMitosis = -99;
-    this.player.x = CFG.W / 2;
-    this.player.inv = CFG.START_INVULNERABLE;
-    this.player.hurt = 0;
-    this.player.poseT = 0;
-    Object.assign(this.player, { h: 0, vy: 0, vx: 0, air: false, land: 0, knock: 0 });
+    // jugadores repartidos por el suelo (los caidos vuelven con los corazones llenos)
+    const inGame = this.players.filter((q) => !q.out);
+    for (const q of this.players) {
+      if (q.downT > 0) { q.downT = 0; q.hearts = CFG.LIVES; }
+      q.shot = null;
+      q.x = this.players.length > 1 ? CFG.W * (inGame.indexOf(q) + 1) / (inGame.length + 1) : CFG.W / 2;
+      q.inv = CFG.START_INVULNERABLE;
+      q.hurt = 0;
+      q.poseT = 0;
+      Object.assign(q, { h: 0, vy: 0, vx: 0, air: false, land: 0, knock: 0, dashT: -1, dashCd: 0, slashT: 0, dashSlash: false, fistT: 0, fistCd: 0, comboT: 0 });
+    }
+    this.player = this.players.find((q) => !q.out) || this.players[0];
+    this.target = this.player;
     this.state = 'play';
-    this.player.dashT = -1; this.player.dashCd = 0; this.player.slashT = 0; this.player.dashSlash = false;
-    Object.assign(this.player, { fistT: 0, fistCd: 0, comboT: 0 });
     Touch.setFist(this.fistOn());
     this.setBackground();
     // reglas especiales de esta fase y contador de bolas rotas por tamano
@@ -104,10 +312,21 @@ class GameScene extends Phaser.Scene {
     this.pops = [0, 0, 0, 0];
     this.dropped = false;
     this.waves = CFG.ENEMY_WAVES[actOf(this.level) + '-' + stageOf(this.level)] || null;
+    this.fwaves = CFG.FBALL_WAVES[actOf(this.level) + '-' + stageOf(this.level)] || null;
+    this.fballT = this.fwaves ? this.fwaves.FIRST : 0;
+    this.clearFballs(); this.clearTraps();
     this.enemyT = this.waves ? this.waves.FIRST : 0;
     Music.play(this, isBossLevel(this.level) ? 'music_boss' : 'music_level');
 
-    if (isBossLevel(this.level)) {
+    if (this.finaleLevel !== this.level) this.finaleDone = false;
+    if (isBossLevel(this.level) && this.finaleDone && CFG.FINALE && actOf(this.level) === CFG.FINALE.ACT) {
+      // si pierdes una vida contra el jefe final, vuelves directamente a el
+      this.bg.setTexture(this.extTexture(CFG.FINALE.BG, 1, 0));
+      this.ground.setTexture(this.extTexture(CFG.FINALE.GROUND, 0, 1));
+      this.bgAct = null;
+      this.createBoss('final');
+      this.showBanner('¡JEFE FINAL!', this.boss.cfg.NAME, 1.8);
+    } else if (isBossLevel(this.level)) {
       this.createBoss();
       this.showBanner(actName(this.level), '¡JEFE! · ' + this.boss.cfg.NAME, 1.8);
     } else {
@@ -218,28 +437,9 @@ class GameScene extends Phaser.Scene {
   // Copia de una textura alargada OY/2 px por arriba (top) y/o por abajo (bottom)
   // repitiendo en espejo sus filas del borde: rellena la franja extra del 16:10.
   extTexture(key, top, bottom) {
-    const e = CFG.OY / 2, ex = CFG.OX / 2;
-    if (!e && !ex) return key;
-    const k = key + '_ext';
-    if (this.textures.exists(k)) return k;
-    const src = this.textures.get(key).getSourceImage();
-    const w = src.width, h = src.height;
-    const H = h + e * (top + bottom);
-    const ct = this.textures.createCanvas(k, w + 2 * ex, H);
-    const c = ct.getContext();
-    const y0 = e * top;
-    c.drawImage(src, ex, y0);
-    for (let i = 0; i < e; i++) {
-      if (top) c.drawImage(src, 0, Math.min(i, h - 1), w, 1, ex, y0 - 1 - i, w, 1);
-      if (bottom) c.drawImage(src, 0, Math.max(h - 1 - i, 0), w, 1, ex, y0 + h + i, w, 1);
-    }
-    // a los lados: columnas en espejo
-    const cv = ct.getSourceImage();
-    for (let i = 0; i < ex; i++) {
-      c.drawImage(cv, ex + Math.min(i, w - 1), 0, 1, H, ex - 1 - i, 0, 1, H);
-      c.drawImage(cv, ex + Math.max(w - 1 - i, 0), 0, 1, H, ex + w + i, 0, 1, H);
-    }
-    ct.refresh();
+    if (!(CFG.OY / 2) && !(CFG.OX / 2)) return key;
+    const k = buildExtTexture(this, key, top, bottom, CFG.OX, CFG.OY);
+    Mirror.recipe(k, [key, top, bottom]);   // el invitado la rehace igual
     return k;
   }
 
@@ -332,6 +532,52 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  setPaused(on) {
+    this.paused = on;
+    for (const o of this.traps) if (o.snd) { if (on) o.snd.pause(); else o.snd.resume(); }   // el radiocasete tambien se pausa
+    if (this.traps.some((o) => o.snd)) Mirror.event('radio', on ? 'p' : 'r');
+    Touch.setPaused(on);
+    Mirror.event('tpause', on);
+    this.pauseSel = 0;
+    this.pausePage = 'main';
+    this.pauseTexts.forEach((t) => t.setVisible(on));
+    this.pauseDim.setVisible(on);
+    if (on) { this.showBanner('PAUSA', ''); this.banner.setY(CFG.H / 2 - 70).setDepth(61); this.refreshPause(); }
+    else { this.showBanner('', ''); this.banner.setY(CFG.H / 2 - 30).setDepth(10); }
+  }
+
+  pauseItems() {
+    return this.pausePage === 'sound'
+      ? ['MÚSICA: ' + Volume.music + '%', 'EFECTOS: ' + Volume.sfx + '%', 'VOLVER']
+      : ['CONTINUAR', 'SONIDO', 'SALIR AL MENÚ'];
+  }
+
+  refreshPause() {
+    const items = this.pauseItems();
+    this.pauseTexts.forEach((t, i) => {
+      const sel = i === this.pauseSel;
+      const vol = this.pausePage === 'sound' && i < 2;
+      const arrows = vol && !Touch.enabled ? ['◀ ', ' ▶'] : ['▶ ', ' ◀'];
+      t.setText(!items[i] ? '' : sel ? arrows[0] + items[i] + arrows[1] : items[i]).setColor(sel ? '#ffd23f' : '#ffffff');
+    });
+  }
+
+  // dir: -1 / 1 baja o sube el volumen; 0 = aceptar (en los volumenes, +10 dando la vuelta)
+  pausePick(dir) {
+    const i = this.pauseSel;
+    if (this.pausePage === 'sound') {
+      if (i === 2) { if (!dir) { this.pausePage = 'main'; this.pauseSel = 1; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); } return; }
+      Volume.step(i === 0 ? 'music' : 'sfx', dir);
+      Sfx.play(this, 'sfx_move', 0.9);
+      this.refreshPause();
+      return;
+    }
+    if (dir) return;
+    if (i === 0) this.setPaused(false);
+    else if (i === 1) { this.pausePage = 'sound'; this.pauseSel = 0; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+    else if (i === 2) this.scene.start('Menu');
+  }
+
   showBanner(text, sub, seconds) {
     this.banner.setText(text);
     this.subBanner.setText(sub || '');
@@ -352,7 +598,16 @@ class GameScene extends Phaser.Scene {
   // --------------------------------------------------------------------------
   update(time, delta) {
     const dt = Math.min(delta, 34) / 1000;
-    const c = Controls.poll();
+    // mandos: uno por jugador humano (con un solo humano, todo controla al P1, como siempre)
+    const humans = this.players.filter((p) => !p.cpu && !p.remote);
+    const cs = humans.length > 1 ? Controls.pollPlayers(humans.length) : [Controls.poll()];
+    humans.forEach((p, i) => { p.c = cs[i]; });
+    for (const p of this.players) if (p.remote) p.c = Net.take();
+    const pcs = this.players.filter((p) => !p.cpu).map((p) => p.c || {});   // mandos de personas (locales y en red)
+    const c = { ...cs[0] };
+    for (const o of cs.slice(1)) for (const k of ['pause', 'confirm', 'quit', 'fire', 'jump', 'dash', 'melee']) c[k] = c[k] || o[k];
+    // el invitado inalambrico tambien puede salir al menu (la casita de la pausa, o Y / triangulo)
+    for (const p of this.players) if (p.remote && p.c) { if (p.c.backKey) c.backKey = true; if (p.c.quit) c.quit = true; }
 
     WindowSize.handle(this, c);
     // Atras (ESC): pausa; estando en pausa, otra vez ESC sale al menu.
@@ -366,9 +621,7 @@ class GameScene extends Phaser.Scene {
       // Game Over: se continua desde la primera fase del mismo acto
       if (c.confirm) {
         this.level = (actOf(this.level) - 1) * CFG.BOSS_EVERY + 1;
-        this.hearts = CFG.LIVES;
-        this.continues = CFG.CONTINUES;
-        this.score = 0;
+        for (const p of this.players) Object.assign(p, { hearts: CFG.LIVES, continues: CFG.CONTINUES, score: 0, out: false, downT: 0 });
         this.startLevel();
       }
       this.updateParticles(dt);
@@ -406,13 +659,28 @@ class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (c.pause) {
-      this.paused = !this.paused;
-      Touch.setPaused(this.paused);
-      if (this.paused) this.showBanner('PAUSA', Touch.enabled ? 'Pausa otra vez para seguir  ·  casa: salir al menú' : 'Start / P para seguir  ·  Y / ESC: salir al menú');
-      else this.showBanner('', '');
+    // la pausa es de quien la pone: solo ese jugador la maneja y la quita con su mando; la
+    // pantalla tactil puede siempre
+    let pc = {}, justPaused = false;
+    if (!this.paused) {
+      const k = pcs.findIndex((x) => x.pause);
+      if (k >= 0) { this.pauseOwner = k; this.setPaused(true); justPaused = true; }
+    } else {
+      pc = pcs[this.pauseOwner] || pcs[0];
+      if (pc.pause || pcs.some((x) => x.touchPause)) { this.setPaused(false); pc = {}; }
+    }
+    if (this.paused && !justPaused) {
+      const c = pc;
+      const n = this.pauseItems().length;
+      if (c.navUp) { this.pauseSel = (this.pauseSel + n - 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+      if (c.navDown) { this.pauseSel = (this.pauseSel + 1) % n; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+      if ((c.navLeft || c.navRight) && this.pausePage === 'sound' && this.pauseSel < 2) this.pausePick(c.navLeft ? -1 : 1);
+      else if (c.confirm) this.pausePick(0);
+      else if (c.back && this.pausePage === 'sound') { this.pausePage = 'main'; this.pauseSel = 1; Sfx.play(this, 'sfx_move', 0.7); this.refreshPause(); }
+      if (this.scene.isActive() === false) return;
     }
     if (this.paused) { this.draw(time); return; }
+    if (this.bumpLock) { this.draw(time); return; }     // transicion de choque de punos en marcha
 
     if (this.bannerTime !== Infinity) {
       this.bannerTime -= dt;
@@ -426,21 +694,32 @@ class GameScene extends Phaser.Scene {
       this.timer -= dt;
       if (this.boss) this.updateBoss(dt, time);
       if (this.enemies.length) this.updateEnemies(dt, time);   // los minions reventando
-      if (this.timer <= 0) { this.level++; this.startLevel(); }
+      if (this.timer <= 0) this.nextLevel();
       this.draw(time);
       return;
     }
 
-    this.updatePlayer(c, dt);
-    this.updateShot(dt);
+    for (const p of this.players) {
+      this.player = p;
+      if (p.out) continue;
+      if (p.downT > 0) { p.downT -= dt; if (p.downT <= 0) this.respawn(p); continue; }
+      if (p.cpu) p.c = this.botControls(p, dt);
+      this.updatePlayer(p.c, dt);
+      this.updateShot(dt);
+    }
+    this.player = this.targetPlayer(dt);
     this.levelT += dt;
     this.updateBalls(dt);
     this.updateEnemies(dt, time);
     this.updateFires(dt, time);
     this.updateItems(dt, time);
     if (this.boss) this.updateBoss(dt, time);
+    this.updatePracticeBalls(dt);
+    if (this.fballs.length) this.updateFballs(dt, time);
+    this.updateTraps(dt, time);
     this.updateChain(dt);
-    this.checkCollisions();
+    for (const p of this.activePlayers()) { this.player = p; this.checkCollisions(); }
+    this.player = this.target || this.players[0];
     this.draw(time);
   }
 
@@ -475,7 +754,7 @@ class GameScene extends Phaser.Scene {
       p.slashDir = p.face;
       p.slashHits = new Set();
       p.poseT = 0;
-      Sfx.play(this, 'sfx_slash', 0.8);
+      Sfx.play(this, CFG.CHARS[p.char].sfxSlash || 'sfx_slash', 0.8 * (CFG.CHARS[p.char].sfxSlashVol || 1));
     }
 
     // Punetazos y patadas (desde el acto 3): combo derecha, izquierda, derecha y patada
@@ -502,7 +781,9 @@ class GameScene extends Phaser.Scene {
       p.face = p.fistDir;
       p.fistHits = new Set();
       p.comboT = 0; p.poseT = 0;
-      Sfx.play(this, 'sfx_slash', p.fistStep === 3 ? 0.7 : 0.45);
+      const chs = CFG.CHARS[p.char];
+      if (chs.sfxFist) Sfx.play(this, p.fistStep === 3 ? chs.sfxFist2 : chs.sfxFist, (p.fistStep === 3 ? 0.7 : 0.5) * (chs.sfxFistVol || 1));
+      else Sfx.play(this, 'sfx_slash', p.fistStep === 3 ? 0.7 : 0.45);
     }
 
     // Dash: carrerilla y deslizarse por el suelo (no se apunta, ni salta, ni dispara)
@@ -524,7 +805,7 @@ class GameScene extends Phaser.Scene {
         p.dashSlashT = 0;
         p.slashDir = p.dashDir;
         p.slashHits = new Set();
-        Sfx.play(this, 'sfx_slash', 0.8);
+        Sfx.play(this, CFG.CHARS[p.char].sfxDashSlash || 'sfx_slash', 0.8 * (CFG.CHARS[p.char].sfxSlashVol || 1));
       }
       if (p.dashSlash) p.dashSlashT += dt;
       if (f < 0) {
@@ -694,7 +975,7 @@ class GameScene extends Phaser.Scene {
 
   // Altura en pantalla de la cadera cuando anda (donde se apoya el torso)
   hipY() {
-    return CFG.FLOOR + 1 - this.player.h - SPRITE_META[this.legsKey()].hip + CFG.TORSO_OVERLAP;
+    return CFG.FLOOR + 1 - this.player.h - this.pmeta(this.legsKey()).hip + (CFG.CHARS[this.player.char].overlap ?? CFG.TORSO_OVERLAP);
   }
 
   shoot(idx) {
@@ -702,20 +983,25 @@ class GameScene extends Phaser.Scene {
     const VERT = AIM_ANGLES.length - 1;
     let x0, y0;
     if (p.moving) {
-      const m = SPRITE_META[this.torsoKey(idx)].muzzle;
+      const m = this.pmeta(this.torsoKey(idx)).muzzle;
       x0 = p.x + m[0] * p.face;
       y0 = this.hipY() + m[1];
     } else {
-      const m = (SPRITE_META[this.aimKey(idx, true)] || {}).muzzle || [0, -60];
+      const m = (this.pmeta(this.aimKey(idx, true)) || {}).muzzle || [0, -60];
       x0 = p.x + m[0] * (idx === VERT ? 1 : p.face);
       y0 = CFG.FLOOR + 1 - p.h + m[1];
     }
     const ang = AIM_ANGLES[idx] * Math.PI / 180;
-    this.shot = { x0, y0, dx: idx === VERT ? 0 : Math.cos(ang) * p.face, dy: -Math.sin(ang), len: 0, t: 0 };
+    const sdx = idx === VERT ? 0 : Math.cos(ang) * p.face, sdy = -Math.sin(ang);
+    const mx = x0, my = y0;
+    // el disparo vertical sale desde el suelo para que no pasen bolas rasas
+    // (los diagonales salen del arma, como siempre)
+    if (sdx === 0) y0 = CFG.FLOOR;
+    this.shot = { x0, y0, dx: sdx, dy: sdy, len: 0, t: 0 };
     p.shotIdx = idx;
     p.poseT = CFG.SHOOT_POSE_TIME;
     p.flashT = 0.08;
-    p.flashX = x0; p.flashY = y0;
+    p.flashX = mx; p.flashY = my;
     Sfx.play(this, 'sfx_shot', 0.6);
     const r = CFG.RUMBLE_SHOT;
     Controls.rumble(r.ms, r.weak, r.strong);
@@ -735,6 +1021,99 @@ class GameScene extends Phaser.Scene {
       this.spark(Phaser.Math.Clamp(t.x, 2, CFG.W - 2), Math.max(t.y, CFG.TOP + 2), 0xc4ccd8, 5);
       this.shot = null;
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // Jugador de la CPU (companero para probar el multijugador). Devuelve lo mismo que
+  // Controls.poll(): se mueve hacia una bola, se aparta de lo que le va a caer encima y
+  // dispara en vertical cuando el arpon la va a pillar. No es perfecto a proposito: piensa
+  // cada poco (tiempo de reaccion) y a veces duda.
+  // --------------------------------------------------------------------------
+  botControls(p, dt) {
+    const c = { move: 0, aim: null, stance: false, kAim: 0, fire: false, jump: false, dash: false, melee: false, fist: false };
+    const bt = p.bot || (p.bot = { think: 0, wantX: p.x, fireCd: 0.6, flee: false, dashDir: 0 });
+    bt.think -= dt; bt.fireCd -= dt;
+    const W = CFG.W, half = CFG.PLAYER_W / 2, step = 0.05;
+    // lo que hace dano: bolas, fuego, balones del jefe y minions
+    const hz = [];
+    for (const b of this.balls) hz.push({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, r: CFG.BALL_RADIUS[b.size], g: CFG.GRAVITY, bh: CFG.BALL_BOUNCE[b.size] });
+    for (const f of this.fires) hz.push({ x: f.x, y: f.y, vx: f.vx, vy: f.vy, r: CFG.FIRE.RADIUS[f.size], g: CFG.GRAVITY, bh: 120 });
+    for (const f of this.fballs) if (!f.flying && !(f.hold > 0)) hz.push({ x: f.x, y: f.y, vx: f.vx, vy: f.vy, r: f.r, g: 0, bh: 0 });
+    for (const e of this.enemies) if (!e.dead) hz.push({ x: e.x, y: CFG.FLOOR - 30, vx: 0, vy: 0, r: 26, g: 0, bh: 0 });
+    // segundos hasta que algo le daria si se quedase en x (Infinity: nada)
+    const danger = (x, horizon) => {
+      let first = Infinity;
+      for (const h of hz) {
+        let hx = h.x, hy = h.y, vx = h.vx, vy = h.vy;
+        for (let t = 0; t <= horizon && t < first; t += step) {
+          if (Math.abs(hx - x) < h.r + half + 8 && hy + h.r > CFG.FLOOR - CFG.PLAYER_H - 6) { first = t; break; }
+          vy += h.g * step; hx += vx * step; hy += vy * step;
+          if (hx < h.r) { hx = h.r; vx = Math.abs(vx); }
+          if (hx > W - h.r) { hx = W - h.r; vx = -Math.abs(vx); }
+          if (hy > CFG.FLOOR - h.r) { hy = CFG.FLOOR - h.r; vy = h.bh ? -Math.sqrt(2 * h.g * h.bh) : -Math.abs(vy); }
+          if (hy < CFG.TOP + h.r) { hy = CFG.TOP + h.r; vy = Math.abs(vy); }
+        }
+      }
+      return first;
+    };
+    const others = this.activePlayers().filter((q) => q !== p);
+    const boss = this.boss && this.boss.state !== 'dead' && this.boss.state !== 'enter' ? this.bossEllipse() : null;
+
+    if (bt.think <= 0) {
+      bt.think = Phaser.Math.FloatBetween(0.08, 0.16);
+      const here = danger(p.x, 1);
+      let tx = null;
+      const heart = p.hearts < CFG.LIVES && this.items.find((it) => it.landed && Math.abs(it.x - p.x) < 320);
+      if (heart) tx = heart.x;
+      else if (this.balls.length) {
+        // la bola mas a mano, mejor si no es la que persigue el companero
+        let best = null, bestCost = Infinity;
+        for (const b of this.balls) {
+          const near = others.reduce((m, q) => Math.min(m, Math.abs(q.x - b.x)), 999);
+          const cost = Math.abs(b.x - p.x) + Math.max(0, 160 - near) * 1.2 - b.size * 25;
+          if (cost < bestCost) { bestCost = cost; best = b; }
+        }
+        const r = CFG.BALL_RADIUS[best.size];
+        // se adelanta a la bola, pero si viene baja se espera a un lado
+        const ahead = best.x + best.vx * 0.45;
+        tx = best.y > CFG.FLOOR - 150 ? ahead - Math.sign(best.vx || 1) * (r + 50) : ahead;
+      } else if (boss) tx = boss.x + Phaser.Math.Between(-30, 30);
+      // si algo le va a caer encima, al hueco mas seguro cercano
+      bt.flee = here < 0.75;
+      if (bt.flee) {
+        let bestX = p.x, bestT = here;
+        for (const d of [-220, -150, -90, -45, 45, 90, 150, 220]) {
+          const x = Phaser.Math.Clamp(p.x + d, half, W - half);
+          const t = danger(x, 1) - Math.abs(d) / CFG.PLAYER_SPEED * 0.6;
+          if (t > bestT) { bestT = t; bestX = x; }
+        }
+        tx = bestX;
+        // ya no da tiempo a andar: dash por debajo hacia el hueco
+        if (here < 0.3 && p.dashCd <= 0 && !p.air && p.dashT < 0) { bt.dashDir = Math.sign(bestX - p.x) || (Math.random() < 0.5 ? -1 : 1); c.dash = true; }
+      }
+      bt.wantX = tx === null ? p.x : Phaser.Math.Clamp(tx, half, W - half);
+    }
+    const dx = bt.wantX - p.x;
+    c.move = Math.abs(dx) > 10 ? Math.sign(dx) : 0;
+    if (c.dash) c.move = bt.dashDir;
+
+    // disparo vertical: el arpon sube a SHOT_SPEED; dispara si la bola estara encima entonces
+    if (!p.shot && bt.fireCd <= 0 && !p.air && p.dashT < 0) {
+      let go = false;
+      for (const b of this.balls) {
+        const t = Math.max(0, (CFG.FLOOR - b.y) / CFG.SHOT_SPEED);
+        if (Math.abs(b.x + b.vx * t - p.x) < CFG.BALL_RADIUS[b.size] * 0.9) { go = true; break; }
+      }
+      if (!go && boss && Math.abs(boss.x - p.x) < boss.rx * 0.7) go = true;
+      if (go && Math.random() < 0.85) { c.fire = true; c.move = 0; bt.fireCd = Phaser.Math.FloatBetween(0.2, 0.45); }
+    }
+    // cuerpo a cuerpo: bola baja o minion pegados, de cara a ellos
+    if (p.slashT <= 0 && p.slashCd <= 0 && p.dashT < 0) {
+      const close = this.balls.find((b) => Math.abs(b.x - p.x) < CFG.MELEE.REACH + CFG.BALL_RADIUS[b.size] && b.y > CFG.FLOOR - 70 - CFG.BALL_RADIUS[b.size])
+        || this.enemies.find((e) => !e.dead && Math.abs(e.x - p.x) < CFG.MELEE.REACH + 10);
+      if (close && Math.random() < 0.6) { p.face = Math.sign(close.x - p.x) || p.face; c.melee = true; }
+    }
+    return c;
   }
 
   // Distancia de un punto al segmento del arpon
@@ -797,7 +1176,8 @@ class GameScene extends Phaser.Scene {
     // Solo una bola puede estar "en turno" a la vez, entre una mitosis y la siguiente pasan
     // al menos GAP s, y si varias esperan va primero la de numero mas bajo. Las demas esperan
     // quietas justo antes del temblor.
-    const startWobble = M.EVERY - M.WOBBLE;
+    const EVERY = this.coop() ? CFG.COOP.MITOSIS_EVERY : M.EVERY;
+    const startWobble = EVERY - M.WOBBLE;
     let turn = this.balls.find((b) => b.turn) || null;
     let next = null;
     for (const b of this.balls) {
@@ -813,7 +1193,7 @@ class GameScene extends Phaser.Scene {
       next.turn = true;
       turn = next;
     }
-    if (turn && turn.age >= M.EVERY) {
+    if (turn && turn.age >= EVERY) {
       // mitosis: dos bolas del mismo tamano que se separan (la de la izquierda con numero mas bajo)
       const b = turn;
       const r = CFG.BALL_RADIUS[b.size];
@@ -901,10 +1281,10 @@ class GameScene extends Phaser.Scene {
   // --------------------------------------------------------------------------
   // Boss
   // --------------------------------------------------------------------------
-  createBoss() {
-    if (actOf(this.level) === 2) { this.createHead(); return; }
-    if (actOf(this.level) === 3) { this.createMouth(); return; }
-    const B = CFG.BOSS;
+  createBoss(kind) {
+    if (!kind && actOf(this.level) === 2) { this.createHead(); return; }
+    if (!kind && actOf(this.level) === 3) { this.createMouth(); return; }
+    const B = kind === 'final' ? { ...CFG.BOSS, NAME: CFG.FINALE.NAME } : CFG.BOSS;
     const spr = this.add.image(CFG.W / 2, -120, 'boss0').setScale(B.SCALE).setDepth(4);
     const flames = [-1, 1].map((side) => this.add.image(0, 0, 'flame0')
       .setOrigin(side < 0 ? 1 : 0, 0.5)
@@ -932,6 +1312,7 @@ class GameScene extends Phaser.Scene {
     this.boss.flames.forEach((f) => f.destroy());
     this.boss = null;
     this.clearFballs();
+    this.clearTraps();
   }
 
   bossFloorY() {
@@ -989,7 +1370,7 @@ class GameScene extends Phaser.Scene {
           this.spark(mouth.x, mouth.y, 0xffc23f, 8);
         }
         if (t >= 0.85) {
-          b.spitT = Phaser.Math.FloatBetween(B.SPIT_MIN, B.SPIT_MAX) * (rage ? B.RAGE_SPIT_FACTOR : 1);
+          b.spitT = Phaser.Math.FloatBetween(B.SPIT_MIN, B.SPIT_MAX) * (rage ? B.RAGE_SPIT_FACTOR : 1) / (this.coop() ? CFG.COOP.FIRE_RATE : 1);
           this.bossState('float');
         }
         break;
@@ -1228,10 +1609,11 @@ class GameScene extends Phaser.Scene {
             this.particles.push({ x: b.x + side * Phaser.Math.Between(40, 70), y: b.y - Phaser.Math.Between(90, 150), vx: side * Phaser.Math.Between(60, 160), vy: Phaser.Math.Between(-160, -40), life: 0.6, max: 0.6, color: Phaser.Utils.Array.GetRandom([0x9ad8ff, 0xd8f2ff]), size: 3 });
           }
         }
-        const due = t < 0.85 ? 0 : Math.min(B.BREED_MINIONS, 1 + Math.floor((t - 0.85) / 0.17));
+        const nMin = B.BREED_MINIONS + (this.coop() ? CFG.COOP.BREED_EXTRA : 0);
+        const due = t < 0.85 ? 0 : Math.min(nMin, 1 + Math.floor((t - 0.85) / (0.68 / nMin)));
         while (b.spawned < due) {
           b.spawned++;
-          this.spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9);
+          this.spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9, this.coop() ? { i: b.spawned - 1, n: nMin } : null);
           this.spark(b.x, b.y - 92 * B.SCALE * 0.9, 0xf6f1e4, 8);
           Controls.rumble(80, 0.4, 0.2);
         }
@@ -1313,19 +1695,29 @@ class GameScene extends Phaser.Scene {
           const v = Math.min(d, B.MOVE_SPEED * dt * Math.min(1, d / 60 + 0.35));
           b.x += dx / d * v; b.y += dy / d * v;
         }
-        if (b.t >= b.moveFor && (this.fballs.length < B.MAX_BALLS) && this.state === 'play') { b.spat = false; this.bossState('vomit'); }
+        if (b.t >= b.moveFor && this.state === 'play') {
+          const T = B.TRAPS, frac = b.hp / b.max;
+          const chance = T.CHANCE[0] + (T.CHANCE[1] - T.CHANCE[0]) * (1 - frac);
+          b.item = Math.random() < chance || this.fballs.length >= (this.coop() ? Math.round(B.MAX_BALLS * CFG.COOP.FBALL_RATE) : B.MAX_BALLS) ? Phaser.Utils.Array.GetRandom(T.KINDS) : 'ball';
+          if ((b.item === 'beam' || b.item === 'radio') && this.traps.some((o) => o.type === b.item)) b.item = 'bomb';   // una viga / un radiocasete cada vez
+          b.dur = B.VOMIT.slice();
+          if (b.item === 'beam') b.dur[4] = T.BEAM.OUT + 0.15;   // tragasables: la viga sale despacio
+          b.spat = false; this.bossState('vomit');
+        }
         break;
       }
 
       case 'vomit': {
         // se para, se le llenan los carrillos y suelta el balon como una bola de pelo
+        const D = b.dur || B.VOMIT;
         let acc = 0, i = 0;
-        while (i < B.VOMIT.length - 1 && b.t >= acc + B.VOMIT[i]) { acc += B.VOMIT[i]; i++; }
+        while (i < D.length - 1 && b.t >= acc + D[i]) { acc += D[i]; i++; }
         frame = 'v' + i;
-        if (i === 3 || i === 4) b.x += Phaser.Math.Between(-1, 1);
-        if (i === 5 && !b.spat) { b.spat = true; this.spawnFball(); }
-        const total = B.VOMIT.reduce((a, c) => a + c, 0);
-        if (b.t >= total) { b.moveFor = Phaser.Math.FloatBetween(B.MOVE_TIME[0], B.MOVE_TIME[1]); this.bossState('move'); }
+        if ((i === 3 || i === 4) && b.item !== 'beam') b.x += Phaser.Math.Between(-1, 1);
+        if (b.item === 'beam' && i === 4 && !b.spat) { b.spat = true; this.spawnTrap('beam'); }
+        if (i === 5 && !b.spat) { b.spat = true; if (b.item === 'ball' || !b.item) this.spawnFball(); else this.spawnTrap(b.item); }
+        const total = D.reduce((a, c) => a + c, 0);
+        if (b.t >= total) { b.moveFor = Phaser.Math.FloatBetween(B.MOVE_TIME[0], B.MOVE_TIME[1]) / (this.coop() ? CFG.COOP.FBALL_RATE : 1); this.bossState('move'); }
         break;
       }
 
@@ -1338,6 +1730,7 @@ class GameScene extends Phaser.Scene {
         b.y += 25 * dt;
         if (b.t >= 1.8) {
           this.destroyBoss();
+          if (CFG.FINALE && actOf(this.level) === CFG.FINALE.ACT && !this.finaleDone) { this.startFinale(); return; }   // ¡sorpresa!
           if (CFG.DEMO_END_AFTER_BOSS && actOf(this.level) >= CFG.DEMO_LAST_ACT) this.endDemo(B.POINTS_KILL);
           else this.levelCleared(B.POINTS_KILL);
           return;
@@ -1350,7 +1743,6 @@ class GameScene extends Phaser.Scene {
     b.spr.setTexture('boss3_' + frame).setPosition(Math.round(b.x), Math.round(b.y));
     if (b.flash > 0 || (b.state === 'dead' && Math.floor(time / 60) % 2)) b.spr.setTintFill(0xffffff);
     else b.spr.clearTint();
-    this.updateFballs(dt, time);
   }
 
   // balon recien vomitado: sale hacia el jugador (mas o menos) y rebota por toda la pantalla
@@ -1367,8 +1759,9 @@ class GameScene extends Phaser.Scene {
   updateFballs(dt, time) {
     const B = CFG.BOSS3;
     const top = 4, floor = CFG.FLOOR;
-    const fbx = this.fistBox(), sbx = this.slashBox();
-    const p = this.player;
+    const keep = this.player;
+    const boxes = this.activePlayers().map((q) => { this.player = q; return { q, fbx: this.fistBox(), sbx: this.slashBox() }; });
+    this.player = keep;
     for (let i = this.fballs.length - 1; i >= 0; i--) {
       const f = this.fballs[i];
       f.age += dt;
@@ -1380,33 +1773,38 @@ class GameScene extends Phaser.Scene {
       } else {
         f.x += f.vx * dt; f.y += f.vy * dt;
       }
-      // rebota en paredes, techo y suelo
-      if (f.x < f.r) { f.x = f.r; f.vx = Math.abs(f.vx); }
-      if (f.x > CFG.W - f.r) { f.x = CFG.W - f.r; f.vx = -Math.abs(f.vx); }
-      if (f.y < top + f.r) { f.y = top + f.r; f.vy = Math.abs(f.vy); }
-      if (f.y > floor - f.r) { f.y = floor - f.r; f.vy = -Math.abs(f.vy); }
-      if (f.back > 0 && this.boss && this.boss.state !== 'dead') {
-        // devuelto: va buscando al boss (gira poco a poco hacia el)
+      if (f.flying && f.home && this.boss && this.boss.state !== 'dead') {
+        // persigue un poco al boss mientras lo tenga delante (nunca da la vuelta)
         const e = this.bossEllipse();
-        const want = Math.atan2(e.y - f.y, e.x - f.x), cur = Math.atan2(f.vy, f.vx);
-        const diff = Phaser.Math.Angle.Wrap(want - cur);
-        const na = cur + Phaser.Math.Clamp(diff, -7 * dt, 7 * dt), sp = Math.hypot(f.vx, f.vy);
-        f.vx = Math.cos(na) * sp; f.vy = Math.sin(na) * sp;
+        if (Math.sign(e.x - f.x) === Math.sign(f.vx)) {
+          const want = Math.atan2(e.y - f.y, e.x - f.x), cur = Math.atan2(f.vy, f.vx);
+          const na = cur + Phaser.Math.Clamp(Phaser.Math.Angle.Wrap(want - cur), -CFG.JUGGLE.HOMING * dt, CFG.JUGGLE.HOMING * dt);
+          const sp = Math.hypot(f.vx, f.vy);
+          f.vx = Math.cos(na) * sp; f.vy = Math.sin(na) * sp;
+        } else f.home = false;
       }
-      if (f.back > 0) {
-        f.back -= dt;
-        if (f.back <= 0) { const sp = Math.hypot(f.vx, f.vy); f.vx *= B.BALL_SPEED / sp; f.vy *= B.BALL_SPEED / sp; }
+      if (f.flying) {
+        // golpeado: va recto y se pierde fuera de la pantalla
+        if (f.x < -60 || f.x > CFG.W + 60 || f.y < -60 || f.y > floor + 60) { f.spr.destroy(); this.fballs.splice(i, 1); continue; }
+      } else {
+        // rebota en paredes, techo y suelo
+        if (f.x < f.r) { f.x = f.r; f.vx = Math.abs(f.vx); }
+        if (f.x > CFG.W - f.r) { f.x = CFG.W - f.r; f.vx = -Math.abs(f.vx); }
+        if (f.y < top + f.r) { f.y = top + f.r; f.vy = Math.abs(f.vy); }
+        if (f.y > floor - f.r) { f.y = floor - f.r; f.vy = -Math.abs(f.vy); }
+        // navajazo: lo revienta
+        if (boxes.some(({ sbx }) => sbx && f.x + f.r > sbx.lo && f.x - f.r < sbx.hi && f.y + f.r > sbx.top && f.y - f.r < sbx.bot)) { this.popFball(f); continue; }
       }
-      // navajazo: lo revienta
-      if (sbx && f.x + f.r > sbx.lo && f.x - f.r < sbx.hi && f.y + f.r > sbx.top && f.y - f.r < sbx.bot) { this.popFball(f); continue; }
       // punetazo / patada: lo congela en el aire (malabares); la patada final lo lanza
-      if (fbx && !p.fistHits.has(f) && f.x + f.r > fbx.lo && f.x - f.r < fbx.hi && f.y + f.r > fbx.top && f.y - f.r < fbx.bot) {
+      const hb = boxes.find(({ q, fbx }) => fbx && !f.flying && !q.fistHits.has(f) && f.x + f.r > fbx.lo && f.x - f.r < fbx.hi && f.y + f.r > fbx.top && f.y - f.r < fbx.bot);
+      if (hb) {
+        const fbx = hb.fbx, p = hb.q;
         p.fistHits.add(f);
         f.hits = (f.hits || 0) + 1;
         f.hold = CFG.JUGGLE.HOLD;
-        f.back = 0;
+        f.dir = fbx.dir;
         f.flashT = 0.12;
-        f.x += fbx.dir * 4;   // un pelin empujado por el golpe
+        f.x += fbx.dir * 4;
         this.chainHit(f);
         this.cameras.main.shake(70, 0.004 + 0.002 * Math.min(f.hits, 5));
         Controls.rumble(70, 0.35, 0.3);
@@ -1414,40 +1812,277 @@ class GameScene extends Phaser.Scene {
         Sfx.play(this, 'sfx_pop', 0.35);
         if (fbx.finisher) this.launchFball(f);
       }
-      // devuelto: si le da al boss le quita un 10%
-      const b = this.boss;
-      if (f.back > 0 && b && b.state !== 'dead' && b.state !== 'enter') {
-        const e = this.bossEllipse();
-        if (((f.x - e.x) / (e.rx + f.r)) ** 2 + ((f.y - e.y) / (e.ry + f.r)) ** 2 < 1) {
-          this.popFball(f);
-          this.cameras.main.shake(160, 0.012);
-          this.hitBoss(B.DEFLECT_DMG);
-          continue;
+      if (f.flying) {
+        // revienta las bolas de colores que pille por el camino (varias)
+        for (const bl of this.balls.slice()) {
+          const r = CFG.BALL_RADIUS[bl.size] + f.r * 0.8;
+          if ((bl.x - f.x) ** 2 + (bl.y - f.y) ** 2 < r * r) this.popBall(bl);
+        }
+        // y si le da al boss le quita un 10%
+        const b = this.boss;
+        if (b && b.state !== 'dead' && b.state !== 'enter' && this.bossEllipse) {
+          const e = this.bossEllipse();
+          if (((f.x - e.x) / (e.rx + f.r)) ** 2 + ((f.y - e.y) / (e.ry + f.r)) ** 2 < 1) {
+            this.popFball(f);
+            this.cameras.main.shake(160, 0.012);
+            this.hitBoss(B.DEFLECT_DMG);
+            continue;
+          }
         }
       }
       if (!(f.hold > 0)) f.rot += dt * (f.vx > 0 ? 1 : -1) * 10;
       const fr = f.age < 0.45 ? 4 : ((Math.floor(f.rot) % 4) + 4) % 4;
       f.spr.setTexture('fball' + fr).setPosition(Math.round(f.x), Math.round(f.y));
       if (f.flashT > 0) f.spr.setTintFill(0xffffff);
-      else if (f.back > 0 || f.hold > 0) f.spr.setTint(0xfff2a8); else f.spr.clearTint();
+      else if (f.flying || f.hold > 0) f.spr.setTint(0xfff2a8); else f.spr.clearTint();
       if (f === this.chain.ball) this.chainText.setPosition(f.x + f.r + 4, f.y - f.r + 6);
     }
   }
 
-  // sale disparado hacia el boss: mas rapido cuantos mas golpes lleva
+  // sale disparado en la direccion del golpe (mas rapido cuantos mas golpes lleva). Se
+  // desvia un poco hacia el boss o hacia una bola si estan DELANTE; si no, se pierde.
   launchFball(f) {
     const B = CFG.BOSS3, J = CFG.JUGGLE;
+    const dir = f.dir || 1;
+    const base = dir > 0 ? J.UP : Math.PI - J.UP;
+    let ang = base, best = J.AIM_MAX;
+    const targets = [];
     const b = this.boss;
-    const tx = b && b.state !== 'dead' ? this.bossEllipse() : { x: f.x, y: 0 };
-    const dx = tx.x - f.x, dy = tx.y - f.y, d = Math.hypot(dx, dy) || 1;
+    f.home = false;
+    if (b && b.state !== 'dead') {
+      const e = this.bossEllipse();
+      const a = Math.atan2(e.y - f.y, e.x - f.x);
+      const fromH = Math.abs(Phaser.Math.Angle.Wrap(a - (dir > 0 ? 0 : Math.PI)));
+      // el balon esta entre el jugador y el boss y no hace falta mandarlo casi vertical: va a por el
+      if (Math.sign(e.x - f.x) === dir && fromH <= J.BOSS_MAX_ANGLE) { ang = a; best = -1; f.home = true; }
+    }
+    if (best >= 0) for (const bl of this.balls) targets.push({ x: bl.x, y: bl.y });
+    for (const t of targets) {
+      if (Math.sign(t.x - f.x) !== dir) continue;          // solo lo que esta delante
+      const a = Math.atan2(t.y - f.y, t.x - f.x);
+      const diff = Math.abs(Phaser.Math.Angle.Wrap(a - base));
+      if (diff < best) { best = diff; ang = a; }
+    }
     const sp = B.BALL_SPEED * (J.LAUNCH_BASE + J.LAUNCH_PER_HIT * Math.max(0, (f.hits || 1) - 1));
-    f.vx = dx / d * sp; f.vy = dy / d * sp;
+    f.vx = Math.cos(ang) * sp; f.vy = Math.sin(ang) * sp;
     f.hold = 0;
-    f.back = 1.6;
+    f.flying = true;
     f.hits = 0;
     this.cameras.main.shake(110, 0.008);
     Controls.rumble(110, 0.6, 0.5);
     Sfx.play(this, 'sfx_pop', 0.6);
+  }
+
+  // --------------------------------------------------------------------------
+  // Trampas del Vomitabalones: bomba TLU, viga "Lamas" y radiocasete
+  // --------------------------------------------------------------------------
+  spawnTrap(type) {
+    const T = CFG.BOSS3.TRAPS, m = this.mouthPoint();
+    const dir = this.player.x < m.x ? -1 : 1;
+    if (type === 'bomb') {
+      const spr = this.add.image(m.x, m.y, 'bombf0').setScale(T.BOMB.SCALE).setOrigin(0.5, 68.5 / 79).setDepth(4.6);
+      this.traps.push({ type, spr, x: m.x, y: m.y + 20, vx: dir * Phaser.Math.Between(0, 40), vy: 40, t: 0, w: 24 * T.BOMB.SCALE, h: 26 * T.BOMB.SCALE, ground: false, sq: 0 });
+    } else if (type === 'radio') {
+      const spr = this.add.image(m.x, m.y, 'radiof0').setScale(T.RADIO.SCALE).setOrigin(0.5, 77 / 83).setDepth(4.6);
+      this.traps.push({ type, spr, x: m.x, y: m.y + 20, vx: dir * Phaser.Math.Between(40, 160), vy: -Phaser.Math.Between(80, 200), t: 0, w: 72 * T.RADIO.SCALE, h: 42 * T.RADIO.SCALE, ground: false, waves: 0, waveT: 0.35, pulse: 9 });
+    } else if (type === 'beam') {
+      // sale de la boca como un tragasables; la base (punta de abajo) es el pivote
+      const spr = this.add.image(m.x, m.y, 'beam').setScale(T.BEAM.SCALE).setOrigin(0, 0.5).setAngle(-90).setDepth(4.55);
+      // volcara hacia el lado del jugador; si es a la izquierda sale ya invertida para que el
+      // letrero se lea bien cuando quede tumbada
+      const bdir = this.player.x < m.x ? -1 : 1;
+      spr.setFlip(bdir < 0, bdir < 0);
+      this.traps.push({ type, spr, x: m.x, y: m.y, len: 0, state: 'out', t: 0, vy: 0, ang: -90, dir: bdir, w: 28, h: 0 });
+    }
+    Sfx.play(this, 'sfx_pop', 0.4);
+  }
+
+  updateTraps(dt, time) {
+    const T = CFG.BOSS3.TRAPS, p = this.player;
+    const g = this.trapG;
+    g.clear();
+    const keep = this.player;
+    const boxes = this.activePlayers().map((q) => { this.player = q; return { fbx: this.fistBox(), sbx: this.slashBox() }; });
+    this.player = keep;
+    const hurt = (q) => { this.player = q; if (q.inv <= 0 && this.state === 'play') this.hitPlayer(); this.player = keep; };
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const o = this.traps[i];
+      o.t += dt;
+      if (o.dead) { this.traps.splice(i, 1); continue; }
+
+      if (o.type === 'bomb' || o.type === 'radio') {
+        const C = o.type === 'bomb' ? T.BOMB : T.RADIO;
+        // cae, rebota un poco y se queda en el suelo
+        if (!o.ground || o.vy !== 0) {
+          o.vy += C.GRAVITY * dt;
+          o.x += o.vx * dt; o.y += o.vy * dt;
+          if (o.x < o.w / 2) { o.x = o.w / 2; o.vx = Math.abs(o.vx); }
+          if (o.x > CFG.W - o.w / 2) { o.x = CFG.W - o.w / 2; o.vx = -Math.abs(o.vx); }
+          if (o.y >= CFG.FLOOR) {
+            o.y = CFG.FLOOR;
+            const bounce = o.type === 'bomb' ? C.BOUNCE : 0.35;
+            if (Math.abs(o.vy) > 140) {
+              o.vy = -o.vy * bounce; o.vx *= 0.5;
+              if (o.type === 'bomb') { o.sq = 0.09; this.cameras.main.shake(70, 0.004); Sfx.play(this, 'sfx_hurt', 0.18); }   // golpe de metal pesado
+            } else { o.vy = 0; o.vx = 0; o.ground = true; }
+          }
+        }
+        // golpearla con la navaja o los punos
+        const hit = boxes.some(({ fbx, sbx }) => { const box = fbx || sbx; return box && o.x + o.w / 2 > box.lo && o.x - o.w / 2 < box.hi && o.y > box.top && o.y - o.h < box.bot; });
+        if (o.type === 'bomb') {
+          if (hit) { this.explodeBomb(o); continue; }   // ¡trampa! te explota en la cara
+          // la chispa baja por la mecha y al final se infla como un globo (ojo de pez) y explota
+          const burn = C.FUSE - C.SWELL;
+          const key = o.t < burn ? 'bombf' + Math.min(3, Math.floor(o.t / burn * 4)) : 'bombs' + Math.min(2, Math.floor((o.t - burn) / C.SWELL * 3));
+          o.spr.setTexture(key).setPosition(Math.round(o.x), Math.round(o.y));
+          if (o.sq > 0) o.sq -= dt;
+          const q = Math.max(0, o.sq) / 0.09;   // aplastamiento al rebotar
+          o.spr.setScale(C.SCALE * (1 + 0.14 * q), C.SCALE * (1 - 0.16 * q));
+          if (o.t >= C.FUSE) { this.explodeBomb(o); continue; }
+        } else {
+          if (o.ground) {
+            // al caer se pone a sonar (la musica baja mientras tanto)
+            if (!o.played) {
+              o.played = true;
+              o.snd = this.sound.add('sfx_radio', { volume: Volume.sfxLevel() });
+              o.snd.play();
+              o.playT = 0;
+              if (Music.current) Music.current.setVolume(Volume.musicLevel() * C.DUCK);
+              Mirror.event('radio', 1); Mirror.event('mvol', C.DUCK);
+            }
+            o.playT += dt;
+            if (o.playT >= C.PLAY) this.stopRadio(o);   // se acaba la cancion: la musica vuelve
+            // suelta ondas sonicas a ras de suelo hacia los dos lados
+            o.waveT -= dt;
+            if (o.waveT <= 0 && o.playT < C.PLAY - 0.5) {
+              o.waves++; o.waveT = C.EVERY; o.pulse = 0;
+              (o.wl = o.wl || []).push({ x: o.x, d: -1 }, { x: o.x, d: 1 });
+              this.cameras.main.shake(60, 0.003);
+              Sfx.play(this, 'sfx_pop', 0.3);
+            }
+            // los conos de los altavoces vibran y se salen con cada onda
+            o.pulse += dt;
+            const fr = o.pulse < 0.09 ? 2 : o.pulse < 0.18 ? 3 : o.pulse < 0.3 ? 4 : (o.waveT < 0.1 && o.playT < C.PLAY - 0.5 ? 1 : 0);
+            o.spr.setTexture('radiof' + fr);
+          }
+          o.spr.setPosition(Math.round(o.x), Math.round(o.y));
+          for (const w of o.wl || []) {
+            w.x += w.d * C.SPEED * dt;
+            // ondas azules: tres arcos
+            for (let k = 0; k < 3; k++) {
+              const r = 10 + k * 9;
+              g.lineStyle(3, k === 0 ? 0xbfe8ff : 0x3aa0ff, 1 - k * 0.25);
+              const fx = w.x - w.d * k * 7;          // borde delantero del arco
+              g.beginPath();
+              if (w.d > 0) g.arc(fx - r, CFG.FLOOR, r, -1.25, 0, false);
+              else g.arc(fx + r, CFG.FLOOR, r, Math.PI, Math.PI + 1.25, false);
+              g.strokePath();
+            }
+            for (const q of this.activePlayers()) if (Math.abs(w.x - q.x) < 18 && q.h < C.WAVE_H) hurt(q);
+          }
+          if (o.wl) o.wl = o.wl.filter((w) => w.x > -40 && w.x < CFG.W + 40);
+          if (o.playT >= C.PLAY && (!o.wl || !o.wl.length)) { this.breakTrap(o, true); continue; }
+        }
+      } else if (o.type === 'beam') {
+        const C = T.BEAM, S = C.SCALE;
+        const fullLen = C.LEN;
+        if (o.state === 'out') {
+          // asoma de la boca y se alarga hacia abajo
+          const m = this.boss ? this.mouthPoint() : { x: o.x, y: o.y - o.len };
+          o.len = Math.min(fullLen, fullLen * (o.t / C.OUT));
+          o.x = m.x; o.y = m.y + o.len;
+          if (o.t >= C.OUT) { o.state = 'fall'; o.t = 0; o.vy = 0; }
+        } else if (o.state === 'fall') {
+          o.vy += C.GRAVITY * dt; o.y += o.vy * dt;
+          if (o.y >= CFG.FLOOR) {
+            o.y = CFG.FLOOR; o.state = 'stand'; o.t = 0;
+            this.cameras.main.shake(120, 0.008);
+            Sfx.play(this, 'sfx_hurt', 0.4);
+          }
+        } else if (o.state === 'stand') {
+          o.ang = -90 + Math.sin(o.t * 30) * 2 * Math.min(1, o.t * 3) + o.dir * 6 * (o.t / C.STAND);
+          if (o.t >= C.STAND) { o.state = 'topple'; o.t = 0; }
+        } else if (o.state === 'topple') {
+          const k = Math.min(1, (o.t / C.TOPPLE) ** 2);
+          o.ang = -90 + o.dir * (6 + 84 * k);
+          if (k >= 1) {
+            // ¡zas! le cae encima a quien este debajo
+            o.state = 'lie'; o.t = 0;
+            this.cameras.main.shake(260, 0.018);
+            const r = CFG.RUMBLE_STOMP; Controls.rumble(r.ms, r.weak, r.strong);
+            Sfx.play(this, 'sfx_hurt', 0.6);
+            const a = o.x, b = o.x + o.dir * fullLen;
+            for (const q of this.activePlayers()) if (q.x > Math.min(a, b) - 10 && q.x < Math.max(a, b) + 10 && q.h < 40) hurt(q);
+            for (let n = 0; n < 16; n++) this.particles.push({ x: o.x + o.dir * Phaser.Math.Between(0, fullLen), y: CFG.FLOOR - 2, vx: Phaser.Math.Between(-120, 120), vy: Phaser.Math.Between(-200, -40), life: 0.5, max: 0.5, color: 0x8a7f74, size: 4 });
+          }
+        } else if (o.state === 'lie') {
+          o.spr.setAlpha(o.t < C.LIE ? 1 : Math.max(0, 1 - (o.t - C.LIE) / 0.4));
+          if (o.t >= C.LIE + 0.4) { o.spr.destroy(); this.traps.splice(i, 1); continue; }
+        }
+        o.spr.setPosition(Math.round(o.x), Math.round(o.y)).setAngle(o.ang);
+        o.spr.setCrop(0, 0, Math.max(1, (o.state === 'out' ? o.len : fullLen) / S), o.spr.height);
+      }
+    }
+  }
+
+  explodeBomb(o) {
+    const C = CFG.BOSS3.TRAPS.BOMB, p = this.player;
+    o.dead = true;
+    const cx = o.x, cy = o.y - o.h / 2;
+    // animacion de la explosion (frames 6-9) en el sitio de la bomba
+    const ex = o.spr.setAngle(0).clearTint().setTexture('bombf6').setDepth(6);
+    [7, 8, 9].forEach((f, k) => this.time.delayedCall(90 * (k + 1), () => { if (ex.active) ex.setTexture('bombf' + f); }));
+    this.tweens.add({ targets: ex, alpha: 0, delay: 300, duration: 160, onComplete: () => ex.destroy() });
+    this.cameras.main.shake(260, 0.02);
+    Controls.rumble(300, 1, 1);
+    Sfx.play(this, 'sfx_hurt', 0.7);
+    for (let k = 0; k < 14; k++) this.particles.push({ x: cx, y: cy, vx: Phaser.Math.Between(-280, 280), vy: Phaser.Math.Between(-300, 80), life: 0.5, max: 0.5, color: Phaser.Utils.Array.GetRandom([0xffd23f, 0xff7a1a, 0x555555]), size: Phaser.Math.Between(3, 5) });
+    // dana al jugador si esta cerca y revienta las bolas de alrededor
+    for (const q of this.activePlayers()) {
+      const pc = { x: q.x, y: CFG.FLOOR - q.h - CFG.PLAYER_H / 2 };
+      if (Math.hypot(pc.x - cx, pc.y - cy) < C.RADIUS + 20 && q.inv <= 0 && this.state === 'play') { this.player = q; this.hitPlayer(); this.player = p; }
+    }
+    for (const bl of this.balls.slice()) if (Math.hypot(bl.x - cx, bl.y - cy) < C.RADIUS + CFG.BALL_RADIUS[bl.size]) this.popBall(bl);
+  }
+
+  breakTrap(o, quiet) {
+    o.dead = true;
+    this.stopRadio(o);
+    if (!quiet) {
+      for (let k = 0; k < 14; k++) this.particles.push({ x: o.x, y: o.y - o.h / 2, vx: Phaser.Math.Between(-200, 200), vy: Phaser.Math.Between(-240, 60), life: 0.5, max: 0.5, color: Phaser.Utils.Array.GetRandom([0x555a66, 0xaa2a40, 0xd8e0ee]), size: 4 });
+      Sfx.play(this, 'sfx_pop', 0.6);
+      this.addScore(200);
+    }
+    this.tweens.add({ targets: o.spr, alpha: 0, duration: quiet ? 300 : 60, onComplete: () => o.spr.destroy() });
+  }
+
+  // el radiocasete deja de sonar (si lo rompes se corta en seco) y la musica vuelve
+  stopRadio(o) {
+    if (!o.snd) return;
+    o.snd.stop(); o.snd.destroy(); o.snd = null;
+    if (Music.current && !(this.traps || []).some((t) => t !== o && t.snd)) Music.current.setVolume(Volume.musicLevel());
+    Mirror.event('radio', 0); Mirror.event('mvol', 1);
+  }
+
+  clearTraps() {
+    for (const o of this.traps || []) { this.stopRadio(o); if (o.spr && o.spr.active) o.spr.destroy(); }
+    this.traps = [];
+    if (this.trapG) this.trapG.clear();
+  }
+
+  // balones de practica (fase 3-1): caen desde arriba de vez en cuando
+  updatePracticeBalls(dt) {
+    const W = this.fwaves;
+    if (!W || this.state !== 'play') return;
+    this.fballT -= dt;
+    if (this.fballT > 0) return;
+    this.fballT = Phaser.Math.FloatBetween(W.EVERY[0], W.EVERY[1]);
+    if (this.fballs.filter((f) => !f.flying).length >= W.MAX) return;
+    const B = CFG.BOSS3;
+    const x = Phaser.Math.Between(120, CFG.W - 120);
+    const ang = Math.PI / 2 + Phaser.Math.FloatBetween(0.35, 0.7) * (x > CFG.W / 2 ? 1 : -1);
+    const spr = this.add.image(x, -20, 'fball0').setScale(B.BALL_SCALE).setDepth(4.6);
+    this.fballs.push({ x, y: -20 + B.BALL_R + 6, vx: Math.cos(ang) * B.BALL_SPEED * 0.8, vy: Math.sin(ang) * B.BALL_SPEED * 0.8, r: B.BALL_R, spr, age: 1, rot: 0 });
   }
 
   // cada golpe a un balon suma al multiplicador (x2, x3...); hay CHAIN_TIME para enlazar otro
@@ -1498,13 +2133,52 @@ class GameScene extends Phaser.Scene {
     this.fballs = [];
   }
 
+  // ¡Sorpresa! El estadio se vuelve infernal y sale el jefe final
+  startFinale() {
+    const F = CFG.FINALE;
+    this.finaleDone = true; this.finaleLevel = this.level;
+    this.state = 'clear'; this.timer = Infinity;
+    Music.stop();
+    for (const q of this.players) q.inv = 6;
+    this.cameras.main.shake(2200, 0.012);
+    Controls.rumble(1800, 0.6, 1);
+    this.time.delayedCall(500, () => this.showBanner('¿¡QUÉ!?', 'Algo se despierta bajo el estadio...', 1.8));
+    this.time.delayedCall(1500, () => {
+      // el estadio arde
+      this.cameras.main.flash(500, 255, 60, 20);
+      this.bg.setTexture(this.extTexture(F.BG, 1, 0));
+      this.ground.setTexture(this.extTexture(F.GROUND, 0, 1));
+      this.bgAct = null;
+      for (let k = 0; k < 40; k++) this.particles.push({ x: Phaser.Math.Between(0, CFG.W), y: CFG.FLOOR - 4, vx: Phaser.Math.Between(-60, 60), vy: Phaser.Math.Between(-420, -120), life: 1.1, max: 1.1, color: Phaser.Utils.Array.GetRandom([0xff3b1f, 0xff8a1f, 0xffd23f]), size: Phaser.Math.Between(3, 6) });
+      Sfx.play(this, 'sfx_hurt', 0.8);
+    });
+    this.time.delayedCall(3200, () => {
+      Music.play(this, 'music_boss');
+      this.createBoss('final');
+      this.showBanner('¡JEFE FINAL!', F.NAME, 1.8);
+      this.state = 'play';
+      this.timer = 0;
+    });
+  }
+
   // minion lanzado al aire desde la cabeza del boss (cae y se pone a andar)
-  spawnMinionFrom(x, y) {
+  // spread {i, n}: en el coop se reparten por todo el ancho (cada uno apunta a su franja)
+  spawnMinionFrom(x, y, spread) {
     const E = CFG.ENEMY;
     const spr = this.add.image(x, y, 'minion0').setOrigin(0.5, 1).setDepth(4.5);
-    const vx = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(70, 230);
+    let vx = (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.Between(70, 230), spreadVy = 0;
+    if (spread) {
+      const order = [...Array(spread.n).keys()].sort((a, c) => ((a * 7) % spread.n) - ((c * 7) % spread.n));   // alterna lados
+      const slot = order[spread.i];
+      const tx = 60 + (CFG.W - 120) * (slot + 0.5) / spread.n + Phaser.Math.Between(-25, 25);
+      // tiempo de vuelo hasta el suelo con el salto que va a dar
+      const h0 = Math.max(1, CFG.FLOOR - y), v0 = 460;
+      const tf = (v0 + Math.sqrt(v0 * v0 + 2 * E.GRAVITY * h0)) / E.GRAVITY;
+      vx = (tx - x) / tf;
+      spreadVy = v0;
+    }
     this.enemies.push({ x, dir: Math.sign(vx), hp: E.HP, spd: Phaser.Math.Between(E.SPEED[0], E.SPEED[1]), hurt: 0, kx: 0, walk: 0,
-      h: Math.max(1, CFG.FLOOR - y), vy: -Phaser.Math.Between(380, 540), vx, hopCd: 0.8, bob: 0, spr });
+      h: Math.max(1, CFG.FLOOR - y), vy: -(spreadVy || Phaser.Math.Between(380, 540)), vx, hopCd: 0.8, bob: 0, spr });
   }
 
   bossState(s) {
@@ -1634,8 +2308,10 @@ class GameScene extends Phaser.Scene {
       }
     }
     // golpe de navaja activo: franja delante del jugador, de la cintura al suelo
+    const act = this.activePlayers(), keep = this.player;
+    for (const p of act) {
+    this.player = p;
     const box = this.slashBox();
-    const R = this.playerRect();
     // el navajazo tambien rompe las bolas que pillen a los lados (solo en horizontal)
     if (box && this.state === 'play') {
       const lo = box.lo, hi = box.hi, yTop = box.top, yBot = box.bot;
@@ -1652,6 +2328,8 @@ class GameScene extends Phaser.Scene {
         }
       }
     }
+    }
+    this.player = keep;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.dead) {
@@ -1666,7 +2344,8 @@ class GameScene extends Phaser.Scene {
       }
       if (e.hurt > 0) e.hurt -= dt;
       if (e.hopCd > 0) e.hopCd -= dt;
-      const dx = p.x - e.x;
+      const tp = this.nearestPlayer(e.x) || keep;
+      const dx = tp.x - e.x;
 
       if (e.h > 0 || e.vy < 0) {
         // en el aire: saltito hacia el jugador o rebote hacia atras
@@ -1693,9 +2372,13 @@ class GameScene extends Phaser.Scene {
 
       const top = CFG.FLOOR - e.h - E.H, bot = CFG.FLOOR - e.h;
 
+      let gone = false;
+      for (const q of act) {
+      this.player = q;
+      const box = this.slashBox(), R = this.playerRect();
       // navajazo del jugador (antes que el choque: si le das primero, no te toca)
-      if (box && !p.slashHits.has(e) && e.x + E.W / 2 > box.lo && e.x - E.W / 2 < box.hi && bot > box.top && top < box.bot) {
-        p.slashHits.add(e);
+      if (box && !q.slashHits.has(e) && e.x + E.W / 2 > box.lo && e.x - E.W / 2 < box.hi && bot > box.top && top < box.bot) {
+        q.slashHits.add(e);
         e.hp--;
         e.hurt = E.HURT;
         e.kx = box.dir * MEL.KNOCK;
@@ -1703,29 +2386,32 @@ class GameScene extends Phaser.Scene {
         e.hopCd = Math.max(e.hopCd, 0.6);
         this.cameras.main.shake(80, 0.004);
         Controls.rumble(70, 0.3, 0.2);
-        if (e.hp <= 0) { this.killEnemy(e, box.dir); continue; }
+        if (e.hp <= 0) { this.killEnemy(e, box.dir); gone = true; break; }
         for (let k = 0; k < 5; k++) this.particles.push({ x: e.x, y: bot - 20, vx: Phaser.Math.Between(-140, 140) + box.dir * 60, vy: Phaser.Math.Between(-260, -60), life: 0.7, max: 0.7, color: Phaser.Utils.Array.GetRandom([0xf6f1e4, 0xffffff, 0xe6dfcf]), size: Phaser.Math.Between(3, 5) });
       }
 
       // punetazo / patada: tambien lo revienta
       const fbx = this.fistBox();
-      if (fbx && !p.fistHits.has(e) && e.x + E.W / 2 > fbx.lo && e.x - E.W / 2 < fbx.hi && bot > fbx.top && top < fbx.bot) {
-        p.fistHits.add(e);
+      if (fbx && !q.fistHits.has(e) && e.x + E.W / 2 > fbx.lo && e.x - E.W / 2 < fbx.hi && bot > fbx.top && top < fbx.bot) {
+        q.fistHits.add(e);
         Controls.rumble(70, 0.3, 0.2);
         this.killEnemy(e, fbx.dir);
-        continue;
+        gone = true; break;
       }
 
       // choque con el jugador: le quita un corazon (si no es invulnerable) y rebota hacia atras
       if (this.state === 'play' && e.hurt <= 0 && e.x + E.W / 2 > R.left && e.x - E.W / 2 < R.right && bot > R.top && top < R.bottom) {
-        if (p.inv <= 0) this.hitPlayer();
-        const away = e.x < p.x ? -1 : 1;
+        if (q.inv <= 0) this.hitPlayer();
+        const away = e.x < q.x ? -1 : 1;
         e.vx = away * E.BOUNCE_VX;
         e.vy = -E.BOUNCE_VY;
         e.h = Math.max(e.h, 0.01);
         e.hopCd = E.HOP_EVERY;
       }
 
+      }
+      this.player = keep;
+      if (gone) continue;
       // dibujo: un munequito rigido. En el suelo se balancea de un pie a otro (como cuando un
       // nino mueve un muneco), en el aire se inclina hacia donde va, golpeado tiembla
       if (e.hurt > 0) {
@@ -1768,13 +2454,18 @@ class GameScene extends Phaser.Scene {
     }
     // Arpon contra los balones del boss: los revienta
     if (this.shot && this.fballs.length) {
-      const f = this.fballs.find((o) => this.shotDist(o.x, o.y) < o.r + 2);
+      const f = this.fballs.find((o) => !o.flying && this.shotDist(o.x, o.y) < o.r + 2);
       if (f) {
         const tip = this.shotTip();
         this.spark(tip.x, tip.y, 0xffffff, 6);
         this.popFball(f);
         this.shot = null;
       }
+    }
+    // Arpon contra trampas: la bomba explota donde esta; el radiocasete se rompe
+    if (this.shot && this.traps.length) {
+      const t = this.traps.find((o) => o.type === 'bomb' && !o.dead && this.shotDist(o.x, o.y - o.h / 2) < o.w / 2 + 2);
+      if (t) { this.explodeBomb(t); this.shot = null; }
     }
     const b = this.boss;
     if (this.shot && b && b.state !== 'dead' && b.state !== 'enter') {
@@ -1798,7 +2489,7 @@ class GameScene extends Phaser.Scene {
     if (p.inv <= 0 && this.state === 'play') {
       let touched = this.balls.some((o) => this.circleHitsPlayer(o.x, o.y, CFG.BALL_RADIUS[o.size]));
       // balones del boss (los devueltos ya no hacen dano): el que te da revienta
-      const fh = this.fballs.find((o) => !(o.back > 0) && !(o.hold > 0) && this.circleHitsPlayer(o.x, o.y, o.r - 3));
+      const fh = this.fballs.find((o) => !o.flying && !(o.hold > 0) && this.circleHitsPlayer(o.x, o.y, o.r - 3));
       if (fh) { touched = true; this.popFball(fh); }
       let fireX = null;   // si quema: x de donde viene el fuego
       const fb = this.fires.find((o) => this.circleHitsPlayer(o.x, o.y, CFG.FIRE.RADIUS[o.size] - 2));
@@ -1843,7 +2534,7 @@ class GameScene extends Phaser.Scene {
   }
 
   updateItems(dt, time) {
-    const H = CFG.HEART_DROP;
+    const H = CFG.HEART_DROP, keepP = this.player;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       if (!it.landed) {
@@ -1857,12 +2548,16 @@ class GameScene extends Phaser.Scene {
       if (it.t > H.STAY + H.BLINK) { it.spr.destroy(); this.items.splice(i, 1); continue; }
       const blink = it.t > H.STAY && Math.floor(time / 100) % 2 === 0;
       it.spr.setPosition(Math.round(it.x), Math.round(it.y + (it.landed ? 0 : 0))).setVisible(!blink);
-      if (this.circleHitsPlayer(it.x, it.y, 12) && this.state === 'play') {
+      const taker = this.state === 'play' && this.activePlayers().find((q) => { this.player = q; return this.circleHitsPlayer(it.x, it.y, 12); });
+      this.player = keepP;
+      if (taker) {
+        this.player = taker;
         if (this.hearts < CFG.LIVES) this.hearts++;
         Sfx.play(this, 'sfx_heart');
         this.spark(it.x, it.y, 0xee4266, 12);
         Controls.rumble(80, 0.4, 0);
         it.spr.destroy(); this.items.splice(i, 1);
+        this.player = keepP;
       }
     }
   }
@@ -1905,6 +2600,23 @@ class GameScene extends Phaser.Scene {
   // Sin corazones: se pierde una vida. Sin vidas: Game Over (nunca se
   // retrocede de acto, se vuelve a la primera fase del acto actual).
   loseLife() {
+    if (this.players.length > 1) {
+      // varios jugadores: el que cae vuelve en un momento sin repetir la fase; sin vidas se
+      // queda fuera, y si caen todos, Game Over
+      const p = this.player;
+      p.continues--;
+      p.shot = null;
+      Object.assign(p, { h: 0, air: false, knock: 0, dashT: -1, dashSlash: false });
+      this.spark(p.x, CFG.FLOOR - 40, 0xffffff, 16);
+      const tag = 'P' + (p.idx + 1);
+      if (p.continues > 0) { p.downT = 2.2; this.showBanner('', tag + ' ¡CAÍDO!', 1.4); return; }
+      p.out = true;
+      if (this.players.some((q) => !q.out)) { this.showBanner('', tag + ' sin vidas', 1.8); return; }
+      this.state = 'over';
+      const pts = this.players.map((q) => 'P' + (q.idx + 1) + ': ' + q.score).join('    ');
+      this.showBanner('GAME OVER', pts + '\n\nContinuar desde ACTO ' + actOf(this.level) + '-1: botón / ESPACIO   ·   Y / ESC: menú');
+      return;
+    }
     this.continues--;
     this.shot = null;
     this.player.h = 0; this.player.air = false; this.player.knock = 0;
@@ -1963,7 +2675,10 @@ class GameScene extends Phaser.Scene {
 
     // Arpon: la punta sube recta y la cadena culebrea detras como una onda
     // que nace en la punta y baja hasta el arma.
-    if (this.shot) {
+    const keepP = this.player;
+    for (const pq of this.players) {
+      this.player = pq;
+      if (!this.shot) continue;
       const s = this.shot;
       const C = CFG.CHAIN;
       const px = -s.dy, py = s.dx;   // perpendicular
@@ -1989,6 +2704,8 @@ class GameScene extends Phaser.Scene {
         t.x - px * 7 - s.dx * 2, t.y - py * 7 - s.dy * 2);
     }
 
+    this.player = keepP;
+
     // Bolas normales
     this.ballIdx = 0;
     for (const b of this.balls) this.drawBall(b, time);
@@ -1997,40 +2714,44 @@ class GameScene extends Phaser.Scene {
     // Particulas
     const fx = this.fx;
     fx.clear();
+    for (const pq of this.players) {
+      this.player = pq;
+      const gone = pq.downT > 0 || (pq.out && this.state !== 'over');
+      pq.playerSpr.setVisible(!gone);
+      if (pq.hud.tag) pq.hud.tag.setVisible(!gone).setPosition(Math.round(Phaser.Math.Clamp(pq.x, 40 - CFG.OX, CFG.W - 40 + CFG.OX)), CFG.FLOOR + 14 + (pq.idx % 2) * 18);
+      if (gone) { pq.legsSpr.setVisible(false); continue; }
     this.drawPlayer(time);
-    // estela del navajazo: un arco blanco delante del jugador
-    const pl = this.player;
-    if (pl.slashT > 0) {
-      const M = CFG.MELEE;
-      const t = (M.TIME - pl.slashT) / M.TIME;
-      if (t < 0.8) {
-        const cx = pl.x + pl.slashDir * 8, cy = CFG.FLOOR - pl.h - 32;
-        const a0 = -1.3 + 2.6 * Math.max(0, t - 0.3), a1 = -1.3 + 2.6 * Math.min(1, t * 1.5);
-        if (a1 > a0) {
-          fx.lineStyle(5, 0xffffff, 0.85 * (1 - t));
-          fx.beginPath();
-          for (let k = 0; k <= 8; k++) {
-            const a = a0 + (a1 - a0) * (k / 8);
-            const x = cx + pl.slashDir * Math.cos(a) * M.REACH * 0.85, y = cy + Math.sin(a) * 34;
-            if (k === 0) fx.moveTo(x, y); else fx.lineTo(x, y);
+      // estela del navajazo: un arco blanco delante del jugador
+      const pl = this.player;
+      if (pl.slashT > 0) {
+        const M = CFG.MELEE;
+        const t = (M.TIME - pl.slashT) / M.TIME;
+        if (t < 0.8) {
+          const cx = pl.x + pl.slashDir * 8, cy = CFG.FLOOR - pl.h - 32;
+          const a0 = -1.3 + 2.6 * Math.max(0, t - 0.3), a1 = -1.3 + 2.6 * Math.min(1, t * 1.5);
+          if (a1 > a0) {
+            fx.lineStyle(5, CFG.CHARS[pl.char].trail, 0.85 * (1 - t));
+            fx.beginPath();
+            for (let k = 0; k <= 8; k++) {
+              const a = a0 + (a1 - a0) * (k / 8);
+              const x = cx + pl.slashDir * Math.cos(a) * M.REACH * 0.85, y = cy + Math.sin(a) * 34;
+              if (k === 0) fx.moveTo(x, y); else fx.lineTo(x, y);
+            }
+            fx.strokePath();
           }
-          fx.strokePath();
         }
       }
-    }
+  }
+    this.player = keepP;
     for (const q of this.particles) {
       fx.fillStyle(q.color, Math.min(1, (q.life / q.max) * 1.5));
       fx.fillRect(Math.round(q.x), Math.round(q.y), q.size, q.size);
     }
 
     // HUD
-    this.hudScore.setText(String(this.score).padStart(6, '0'));
+    this.hudScore.setText(this.players.length > 1 ? '' : String(this.players[0].score).padStart(6, '0'));
+    this.updateHud();
     this.hudMult.setText(this.scoreMultT > 0 ? '×' + this.scoreMult + '  ' + Math.ceil(this.scoreMultT) + 's' : '');
-    this.hudCont.setText('×' + Math.max(this.continues, 0));
-    this.hudHearts.forEach((hrt, i) => hrt.setTexture(i < this.hearts ? 'heart' : 'heart_empty'));
-    // cara de dolor al recibir dano (y al caer)
-    const sad = this.player.hurt > 0 || this.state === 'down' || this.state === 'over';
-    this.hudFace.setTexture(sad ? 'face_hurt' : 'face');
     const h = this.hud;
     h.clear();
     if (this.state === 'end') h.fillStyle(0x000000, 0.6).fillRect(-CFG.OX, 0, CFG.W + 2 * CFG.OX, CFG.H + 2 * CFG.OY);
@@ -2062,7 +2783,7 @@ class GameScene extends Phaser.Scene {
   // (squash & stretch) y al final se estrangula por el centro.
   drawBall(b, time) {
     const M = CFG.MITOSIS;
-    const p = (b.age - (M.EVERY - M.WOBBLE)) / M.WOBBLE;   // 0..1 durante el aviso
+    const p = (b.age - ((this.coop() ? CFG.COOP.MITOSIS_EVERY : M.EVERY) - M.WOBBLE)) / M.WOBBLE;   // 0..1 durante el aviso
     if (p <= 0 || !b.turn) { this.ballSprite(b.size, b.x, b.y, 1, 1); return; }
     if (p < 0.7) {
       const a = (0.05 + 0.13 * (p / 0.7)) * Math.sin(time / 1000 * (18 + 20 * p));
@@ -2077,6 +2798,7 @@ class GameScene extends Phaser.Scene {
 
   // Coloca un sprite con su punto de apoyo (SPRITE_META) en (x, y)
   placeSprite(spr, key, x, y, flip, anchorBase) {
+    if (spr === this.playerSpr || spr === this.legsSpr) key = this.ck(key);
     const meta = SPRITE_META[key] || {};
     spr.setTexture(key).setFlipX(flip);
     const w = spr.width, h = spr.height;
