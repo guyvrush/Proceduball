@@ -108,6 +108,16 @@ local CFG = {
       RADIO = { SCALE = 1, PLAY = 7.2, EVERY = 1.4, SPEED = 330, WAVE_H = 34, GRAVITY = 900, DUCK = 0.25 },
     },
   },
+  -- personajes jugables. sfx*: sonidos propios; overlap: cuanto solapa el torso a las piernas
+  CHARS = {
+    hero = { name = "PROTA", trail = 0xffffff, face = "face" },
+    jedi = { name = "IT", trail = 0x7fd4ff, face = "jedi_face", overlap = 9, sfxSlash = "sfx_saber", sfxDashSlash = "sfx_saber2",
+      sfxSlashVol = 0.4, sfxFist = "sfx_force", sfxFist2 = "sfx_force2", sfxFistVol = 0.6 },
+  },
+  CHAR_IDS = { "hero", "jedi" },
+  PLAYER_COLORS = { 0xff4a4a, 0x3fe0d0 },     -- J1 rojo, J2 turquesa (como en el selector web)
+  -- coop: algo mas dificil
+  COOP = { MITOSIS_EVERY = 5, FIRE_RATE = 1.2, BREED_EXTRA = 2, FBALL_RATE = 1.2 },
   FIST = {
     STEPS = {
       { frames = { "combo0", "combo1", "combo2" }, dur = { 0.05, 0.05, 0.11 }, hit = 3, REACH = 48, TOP = 74, BOT = 38 },

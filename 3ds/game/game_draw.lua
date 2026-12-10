@@ -15,6 +15,7 @@ local D_BG, D_WORKERS, D_FRONT, D_GROUND, D_PLAY, D_UI = 6, 2.5, 2.5, 0, 0, -2
 return function(Game)
 
 function Game:placeSprite(key, x, y, flip, anchorBase, alpha)
+  key = self:ck(key)
   local meta = SM[key] or {}
   local w, h = G.size(key)
   local ox = meta.ox or w / 2
@@ -24,6 +25,8 @@ end
 
 function Game:drawPlayer(time)
   local p = self.player
+  if p.out and self.state ~= "over" then return end
+  if p.downT > 0 then return end
   local key
   local flip = p.face < 0
   local split = false
@@ -69,7 +72,7 @@ end
 
 -- Arpon: cable recto hecho de secciones (el serpenteo no se entiende a 400x240)
 function Game:drawShot()
-  local s = self.shot
+  local s = self.player.shot
   if not s then return end
   local tx, ty = self:shotTip()
   local px, py = -s.dy, s.dx
@@ -90,7 +93,7 @@ end
 
 function Game:drawBall(b, time)
   local M = CFG.MITOSIS
-  local p = (b.age - (M.EVERY - M.WOBBLE)) / M.WOBBLE
+  local p = (b.age - ((self:coop() and CFG.COOP.MITOSIS_EVERY or M.EVERY) - M.WOBBLE)) / M.WOBBLE
   local key = "ball" .. b.size
   if p <= 0 or not b.turn then
     G.spr(key, math.floor(b.x + 0.5), math.floor(b.y + 0.5), { sx = 2, sy = 2 })
@@ -218,7 +221,9 @@ function Game:drawTop()
 
   -- juego (en el plano de la pantalla)
   G.layer(D_PLAY)
-  self:drawShot()
+  local keepP = self.player
+  for _, q in ipairs(self.players) do self.player = q; self:drawShot() end
+  self.player = keepP
   for _, b in ipairs(self.balls) do self:drawBall(b, time) end
   for _, it in ipairs(self.items) do
     if not it.hidden then G.spr("heart", math.floor(it.x + 0.5), math.floor(it.y + 0.5), { sx = 2 }) end
@@ -233,11 +238,16 @@ function Game:drawTop()
     local tint = (f.flying or f.hold > 0) and 0xfff2a8 or nil
     G.spr(f.key or "fball0", math.floor(f.x + 0.5), math.floor(f.y + 0.5), { sx = CFG.BOSS3.BALL_SCALE, tint = tint, white = f.flashT > 0 and 1 or 0 })
   end
-  self:drawPlayer(time)
+  -- jugadores: la CPU detras, el J1 delante
+  for k = #self.players, 1, -1 do
+    self.player = self.players[k]
+    self:drawPlayer(time)
+  end
+  self.player = keepP
   self:drawFlames()
-  -- estela del navajazo
-  local pl = self.player
-  if pl.slashT > 0 then
+  -- estela del navajazo / sable
+  for _, pl in ipairs(self.players) do
+  if pl.slashT > 0 and pl.downT <= 0 and not pl.out then
     local M = CFG.MELEE
     local t = (M.TIME - pl.slashT) / M.TIME
     if t < 0.8 then
@@ -250,7 +260,17 @@ function Game:drawTop()
           pts[#pts + 1] = cx + pl.slashDir * math.cos(a) * M.REACH * 0.85
           pts[#pts + 1] = cy + math.sin(a) * 34
         end
-        G.line(pts, 0xffffff, 0.85 * (1 - t), 2)
+        G.line(pts, CFG.CHARS[pl.char].trail, 0.85 * (1 - t), 2)
+      end
+    end
+  end
+  end
+  -- coop: J1 / J2 en el subsuelo, bajo cada jugador
+  if #self.players > 1 then
+    for _, pl in ipairs(self.players) do
+      if not pl.out and pl.downT <= 0 then
+        local x = G.sx(pl.x)
+        G.text("J" .. pl.idx, x - G.par(), G.sy(CFG.FLOOR + 6), { size = 10, align = "center", color = CFG.PLAYER_COLORS[pl.idx] or 0xffffff })
       end
     end
   end
@@ -290,6 +310,7 @@ function Game:drawTop()
     lg.rectangle("fill", 0, 0, 400, 240)
     lg.setColor(1, 1, 1, 1)
   end
+  self:drawBump()
   G.layer(0)
 end
 
@@ -341,16 +362,35 @@ function Game:drawBottom()
   local time = self.time
   G.box(0, 0, 320, 240, 0x15102e)
   G.box(0, 0, 320, 3, 0xffd23f)
+  if #self.players > 1 then
+    -- coop: un recuadro compacto por jugador (cara con las vidas a la izquierda, corazones a la derecha)
+    for k, q in ipairs(self.players) do
+      local x0 = 4 + (k - 1) * 158
+      local sad = q.hurt > 0 or q.downT > 0 or q.out or self.state == "over"
+      G.box(x0, 8, 154, 74, 0x2a2150, q.out and 0.5 or 1)
+      G.box(x0, 8, 154, 3, CFG.PLAYER_COLORS[k] or 0xffffff)
+      local fk = (q.char == "hero" and "hud_s_face" or "hud_s_" .. q.char .. "_face") .. (sad and "_hurt" or "")
+      G.pic(fk, x0 + 5, 16, 1, { alpha = q.out and 0.45 or 1 })
+      G.text("J" .. k .. (q.cpu and " CPU" or ""), x0 + 48, 14, { size = 11, color = CFG.PLAYER_COLORS[k] or 0xffffff })
+      G.text("×" .. math.max(q.continues, 0), x0 + 48, 30, { size = 16, color = 0xffffff })
+      G.text(U.pad(q.score, 6), x0 + 150, 30, { size = 14, align = "right" })
+      for i = 1, CFG.LIVES do
+        G.pic(i <= q.hearts and not q.out and "hud_heart" or "hud_heart_empty", x0 + 150 - (CFG.LIVES - i + 1) * 28, 54, 1)
+      end
+    end
+  else
   local sad = self.player.hurt > 0 or self.state == "down" or self.state == "over"
   G.box(6, 8, 62, 66, 0x2a2150)
-  G.pic(sad and "hud_face_hurt" or "hud_face", 9, 10, 1)
+  local hf = self.player.char == "hero" and "hud_face" or ("hud_" .. self.player.char .. "_face")
+  G.pic(hf .. (sad and "_hurt" or ""), 9, 10, 1)
   G.text("×" .. math.max(self.continues, 0), 74, 46, { size = 20, color = 0xffffff })
   for i = 1, CFG.LIVES do
     G.pic(i <= self.hearts and "hud_heart" or "hud_heart_empty", 320 - 8 - (CFG.LIVES - i + 1) * 30, 12, 1)
   end
   G.text(U.pad(self.score, 6), 214, 44, { size = 22, align = "center" })
+  end
   if self.scoreMultT > 0 then
-    G.text("×" .. self.scoreMult .. "  " .. math.ceil(self.scoreMultT) .. "s", 214, 70, { size = 13, align = "center", color = 0xffd23f })
+    G.text("×" .. self.scoreMult .. "  " .. math.ceil(self.scoreMultT) .. "s", #self.players > 1 and 160 or 214, #self.players > 1 and 84 or 70, { size = 13, align = "center", color = 0xffd23f })
   end
 
   local b = self.boss

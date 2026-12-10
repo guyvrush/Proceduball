@@ -56,7 +56,7 @@ function A.load(key)
   srcs[key] = #list > 0 and list or false
 end
 
-A.SFX = { "sfx_accept", "sfx_move", "sfx_start", "sfx_shot", "sfx_pop", "sfx_hurt", "sfx_heart", "sfx_fire", "sfx_slash", "sfx_dash" }
+A.SFX = { "sfx_accept", "sfx_move", "sfx_start", "sfx_shot", "sfx_pop", "sfx_hurt", "sfx_heart", "sfx_fire", "sfx_slash", "sfx_dash", "sfx_saber", "sfx_saber2", "sfx_force", "sfx_force2" }
 
 function A.sfx(key, vol)
   if srcs[key] == nil then A.load(key) end

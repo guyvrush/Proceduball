@@ -48,7 +48,8 @@ function Game:newSeq() self.seq = self.seq + 1; return self.seq end
 
 function Game:updateBalls(dt)
   local M = CFG.MITOSIS
-  local startWobble = M.EVERY - M.WOBBLE
+  local EVERY = self:coop() and CFG.COOP.MITOSIS_EVERY or M.EVERY
+  local startWobble = EVERY - M.WOBBLE
   local turn, nxt = nil, nil
   for _, b in ipairs(self.balls) do if b.turn then turn = b; break end end
   local sizes = self:mitosisSizes()
@@ -71,7 +72,7 @@ function Game:updateBalls(dt)
     nxt.turn = true
     turn = nxt
   end
-  if turn and turn.age >= M.EVERY then
+  if turn and turn.age >= EVERY then
     local b = turn
     local r = CFG.BALL_RADIUS[b.size]
     local speed = math.max(math.abs(b.vx), b.base or 0)
@@ -156,11 +157,26 @@ function Game:spawnEnemy()
   self.enemies[#self.enemies + 1] = { x = x, dir = -side, hp = E.HP, spd = irnd(E.SPEED[1], E.SPEED[2]), hurt = 0, kx = 0, walk = 0, h = 0, vy = 0, vx = 0, hopCd = 0, bob = 0, tex = "minion0", ang = 0 }
 end
 
-function Game:spawnMinionFrom(x, y)
+-- spread (coop): { i, n } reparte la tanda a lo ancho de la pantalla
+function Game:spawnMinionFrom(x, y, spread)
   local E = CFG.ENEMY
   local vx = (math.random() < 0.5 and -1 or 1) * irnd(70, 230)
+  local vy0 = irnd(380, 540)
+  if spread then
+    local order = {}
+    for k = 0, spread.n - 1 do order[#order + 1] = k end
+    table.sort(order, function(a, c) return (a * 7) % spread.n < (c * 7) % spread.n end)   -- alterna lados
+    local slot = order[spread.i + 1]
+    local tx = 60 + (CFG.W - 120) * (slot + 0.5) / spread.n + irnd(-25, 25)
+    -- tiempo de vuelo hasta el suelo con el salto que va a dar
+    local h0, v0 = math.max(1, CFG.FLOOR - y), 460
+    local g = E.GRAVITY or CFG.JUMP_GRAVITY
+    local tf = (v0 + math.sqrt(v0 * v0 + 2 * g * h0)) / g
+    vx = (tx - x) / tf
+    vy0 = v0
+  end
   self.enemies[#self.enemies + 1] = { x = x, dir = sign(vx), hp = E.HP, spd = irnd(E.SPEED[1], E.SPEED[2]), hurt = 0, kx = 0, walk = 0,
-    h = math.max(1, CFG.FLOOR - y), vy = -irnd(380, 540), vx = vx, hopCd = 0.8, bob = 0, tex = "minion0", ang = 0 }
+    h = math.max(1, CFG.FLOOR - y), vy = -vy0, vx = vx, hopCd = 0.8, bob = 0, tex = "minion0", ang = 0 }
 end
 
 function Game:killEnemy(e, dir)
@@ -182,7 +198,6 @@ end
 
 function Game:updateEnemies(dt, time)
   local E, MEL = CFG.ENEMY, CFG.MELEE
-  local p = self.player
   if self.waves and self.state == "play" then
     self.enemyT = self.enemyT - dt
     if self.enemyT <= 0 then
@@ -190,8 +205,14 @@ function Game:updateEnemies(dt, time)
       self.enemyT = rnd(self.waves.EVERY[1], self.waves.EVERY[2])
     end
   end
+  -- golpes y cuerpo de cada jugador que esta en pie
+  local keepP = self.player
+  local P = {}
+  for _, q in ipairs(self:activePlayers()) do
+  self.player = q
+  local p = q
   local box = self:slashBox()
-  local R = self:playerRect()
+  P[#P + 1] = { p = q, box = box, fbx = self:fistBox(), R = self:playerRect() }
   if box and self.state == "play" then
     local list = U.copy(self.balls)
     for _, b in ipairs(list) do
@@ -207,7 +228,8 @@ function Game:updateEnemies(dt, time)
       end
     end
   end
-  local fbx = self:fistBox()
+  end
+  self.player = keepP
   for i = #self.enemies, 1, -1 do
     local e = self.enemies[i]
     repeat
@@ -223,7 +245,7 @@ function Game:updateEnemies(dt, time)
       end
       if e.hurt > 0 then e.hurt = e.hurt - dt end
       if e.hopCd > 0 then e.hopCd = e.hopCd - dt end
-      local dx = p.x - e.x
+      local dx = self:nearestPlayer(e.x).x - e.x
       if e.h > 0 or e.vy < 0 then
         e.x = e.x + e.vx * dt
         e.vy = e.vy + E.GRAVITY * dt
@@ -246,29 +268,34 @@ function Game:updateEnemies(dt, time)
       e.x = clamp(e.x, -30, CFG.W + 30)
       local top, bot = CFG.FLOOR - e.h - E.H, CFG.FLOOR - e.h
 
-      if box and not p.slashHits[e] and e.x + E.W / 2 > box.lo and e.x - E.W / 2 < box.hi and bot > box.top and top < box.bot then
-        p.slashHits[e] = true
-        e.hp = e.hp - 1
-        e.hurt = E.HURT
-        e.kx = box.dir * MEL.KNOCK
-        e.vx = 0
-        e.hopCd = math.max(e.hopCd, 0.6)
-        self:shake(80, 0.004)
-        if e.hp <= 0 then self:killEnemy(e, box.dir); break end
+      local killed = false
+      for _, w in ipairs(P) do
+        local p, box, fbx, R = w.p, w.box, w.fbx, w.R
+        if not killed and box and not p.slashHits[e] and e.x + E.W / 2 > box.lo and e.x - E.W / 2 < box.hi and bot > box.top and top < box.bot then
+          p.slashHits[e] = true
+          e.hp = e.hp - 1
+          e.hurt = E.HURT
+          e.kx = box.dir * MEL.KNOCK
+          e.vx = 0
+          e.hopCd = math.max(e.hopCd, 0.6)
+          self:shake(80, 0.004)
+          if e.hp <= 0 then self.player = p; self:killEnemy(e, box.dir); self.player = keepP; killed = true end
+        end
+        if not killed and fbx and not p.fistHits[e] and e.x + E.W / 2 > fbx.lo and e.x - E.W / 2 < fbx.hi and bot > fbx.top and top < fbx.bot then
+          p.fistHits[e] = true
+          self.player = p; self:killEnemy(e, fbx.dir); self.player = keepP
+          killed = true
+        end
+        if not killed and self.state == "play" and e.hurt <= 0 and e.x + E.W / 2 > R.left and e.x - E.W / 2 < R.right and bot > R.top and top < R.bottom then
+          self:hurtPlayer(p)
+          local away = e.x < p.x and -1 or 1
+          e.vx = away * E.BOUNCE_VX
+          e.vy = -E.BOUNCE_VY
+          e.h = math.max(e.h, 0.01)
+          e.hopCd = E.HOP_EVERY
+        end
       end
-      if fbx and not p.fistHits[e] and e.x + E.W / 2 > fbx.lo and e.x - E.W / 2 < fbx.hi and bot > fbx.top and top < fbx.bot then
-        p.fistHits[e] = true
-        self:killEnemy(e, fbx.dir)
-        break
-      end
-      if self.state == "play" and e.hurt <= 0 and e.x + E.W / 2 > R.left and e.x - E.W / 2 < R.right and bot > R.top and top < R.bottom then
-        if p.inv <= 0 then self:hitPlayer() end
-        local away = e.x < p.x and -1 or 1
-        e.vx = away * E.BOUNCE_VX
-        e.vy = -E.BOUNCE_VY
-        e.h = math.max(e.h, 0.01)
-        e.hopCd = E.HOP_EVERY
-      end
+      if killed then break end
       e.alpha = 1
       if e.hurt > 0 then
         e.tex = "minion1"; e.ang = irnd(-5, 5); e.bob = 0
@@ -306,8 +333,17 @@ function Game:updateItems(dt, time)
       table.remove(self.items, i)
     else
       it.hidden = it.t > H.STAY and math.floor(time / 100) % 2 == 0
-      if self:circleHitsPlayer(it.x, it.y, 12) and self.state == "play" then
-        if self.hearts < CFG.LIVES then self.hearts = self.hearts + 1 end
+      local taker
+      if self.state == "play" then
+        local keepP = self.player
+        for _, q in ipairs(self:activePlayers()) do
+          self.player = q
+          if not taker and self:circleHitsPlayer(it.x, it.y, 12) then taker = q end
+        end
+        self.player = keepP
+      end
+      if taker then
+        if taker.hearts < CFG.LIVES then taker.hearts = taker.hearts + 1 end
         A.sfx("sfx_heart")
         self:spark(it.x, it.y, 0xee4266, 12)
         table.remove(self.items, i)

@@ -25,9 +25,9 @@ function Game:spawnTrap(kind)
 end
 
 function Game:updateTraps(dt, time)
-  local T, p = CFG.BOSS3.TRAPS, self.player
-  local fbx, sbx = self:fistBox(), self:slashBox()
-  local function hurt() if p.inv <= 0 and self.state == "play" then self:hitPlayer() end end
+  local T = CFG.BOSS3.TRAPS
+  local boxes = self:meleeBoxes()
+  local act = self:activePlayers()
   for i = #self.traps, 1, -1 do
     local o = self.traps[i]
     repeat
@@ -50,8 +50,11 @@ function Game:updateTraps(dt, time)
             else o.vy = 0; o.vx = 0; o.ground = true end
           end
         end
-        local box = fbx or sbx
-        local hit = box and o.x + o.w / 2 > box.lo and o.x - o.w / 2 < box.hi and o.y > box.top and o.y - o.h < box.bot
+        local hit = false
+        for _, bx in ipairs(boxes) do
+          local box = bx.fbx or bx.sbx
+          if box and o.x + o.w / 2 > box.lo and o.x - o.w / 2 < box.hi and o.y > box.top and o.y - o.h < box.bot then hit = true end
+        end
         if o.type == "bomb" then
           if hit then self:explodeBomb(o); break end
           local burn = C.FUSE - C.SWELL
@@ -85,7 +88,9 @@ function Game:updateTraps(dt, time)
           local keep = {}
           for _, w in ipairs(o.wl) do
             w.x = w.x + w.d * C.SPEED * dt
-            if math.abs(w.x - p.x) < 18 and p.h < C.WAVE_H then hurt() end
+            for _, q in ipairs(act) do
+              if math.abs(w.x - q.x) < 18 and q.h < C.WAVE_H then self:hurtPlayer(q) end
+            end
             if w.x > -40 and w.x < CFG.W + 40 then keep[#keep + 1] = w end
           end
           o.wl = keep
@@ -118,7 +123,9 @@ function Game:updateTraps(dt, time)
             self:shake(260, 0.018)
             A.sfx("sfx_hurt", 0.6)
             local a, b = o.x, o.x + o.dir * fullLen
-            if p.x > math.min(a, b) - 10 and p.x < math.max(a, b) + 10 and p.h < 40 then hurt() end
+            for _, q in ipairs(act) do
+              if q.x > math.min(a, b) - 10 and q.x < math.max(a, b) + 10 and q.h < 40 then self:hurtPlayer(q) end
+            end
             for _ = 1, 16 do
               self.particles[#self.particles + 1] = { x = o.x + o.dir * irnd(0, fullLen), y = CFG.FLOOR - 2, vx = irnd(-120, 120), vy = irnd(-200, -40), life = 0.5, max = 0.5, color = 0x8a7f74, size = 4 }
             end
@@ -134,7 +141,7 @@ function Game:updateTraps(dt, time)
 end
 
 function Game:explodeBomb(o)
-  local C, p = CFG.BOSS3.TRAPS.BOMB, self.player
+  local C = CFG.BOSS3.TRAPS.BOMB
   o.dead = true
   local cx, cy = o.x, o.y - o.h / 2
   -- animacion de la explosion (frames 6-9) y se desvanece
@@ -144,8 +151,10 @@ function Game:explodeBomb(o)
   for _ = 1, 14 do
     self.particles[#self.particles + 1] = { x = cx, y = cy, vx = irnd(-280, 280), vy = irnd(-300, 80), life = 0.5, max = 0.5, color = pick({ 0xffd23f, 0xff7a1a, 0x555555 }), size = irnd(3, 5) }
   end
-  local px, py = p.x, CFG.FLOOR - p.h - CFG.PLAYER_H / 2
-  if U.hypot(px - cx, py - cy) < C.RADIUS + 20 and p.inv <= 0 and self.state == "play" then self:hitPlayer() end
+  for _, q in ipairs(self:activePlayers()) do
+    local px, py = q.x, CFG.FLOOR - q.h - CFG.PLAYER_H / 2
+    if U.hypot(px - cx, py - cy) < C.RADIUS + 20 then self:hurtPlayer(q) end
+  end
   for _, bl in ipairs(U.copy(self.balls)) do
     if U.hypot(bl.x - cx, bl.y - cy) < C.RADIUS + CFG.BALL_RADIUS[bl.size] then self:popBall(bl) end
   end

@@ -42,8 +42,11 @@ function M.drawMenuBg(t)
   balls(-2, 0)         -- grandes, por delante del prota
 end
 
-local BTN_Y0, BTN_H, BTN_GAP = 40, 34, 8
-local LV_X0, LV_DX, LV_W, LV_Y1, LV_DY = 10, 102, 96, 50, 50
+-- pantalla tactil: fondo del menu (sin personajes ni logo) y panel semitransparente encima,
+-- con el mismo diseno que el menu del juego en las otras plataformas
+local PANEL = { x = 18, y = 10, w = 284, h = 196, r = 10 }
+local ITEM_DY = 36
+local LV_X0, LV_DX, LV_W, LV_Y1, LV_DY = 24, 92, 88, 52, 48
 local BOSS_FACE = { "boss0", "boss2_j0", "boss3_a0" }
 local BOSS_NAME = { CFG.BOSS.NAME, CFG.BOSS2.NAME, CFG.BOSS3.NAME }
 
@@ -58,12 +61,16 @@ function M.new(app, page)
   self.pick = Save.get("lastPicked", 1)
   if self.pick > CFG.DEMO_LAST_ACT * 3 then self.pick = 1 end
   self.lvView = CFG.actOf(self.pick)
+  self.testLevel = nil       -- fase elegida en el selector de niveles (luego se elige modo y personaje)
+  self.mode = "single"
   A.music("music_menu")
   return self
 end
 
 function M:items()
   if self.page == "main" then return { "EMPEZAR", "OPCIONES", "SALIR" } end
+  -- (aqui ira tambien el versus contra la CPU)
+  if self.page == "mode" then return { "SINGLE PLAYER", "COOP CON CPU", "VOLVER" } end
   if self.page == "options" then
     if CFG.BETA then return { "SELECTOR DE NIVELES", "CONTROLES", "VOLVER" } end
     return { "CONTROLES", "VOLVER" }
@@ -71,10 +78,19 @@ function M:items()
   return {}
 end
 
-function M:go(page) self.page = page; self.sel = 1 end
+function M:go(page)
+  self.page = page; self.sel = 1
+  if page == "char" then
+    -- el cursor empieza en el personaje que se uso la ultima vez
+    local last = Save.get("lastChar", "hero")
+    self.charSel = 1
+    for i, id in ipairs(CFG.CHAR_IDS) do if id == last then self.charSel = i end end
+    self.charT = 0
+  end
+end
 
-function M:startGame(level)
-  self.starting = { t = 0.75, level = level }
+function M:startGame(level, setup)
+  self.starting = { t = 0.75, level = level, setup = setup }
   A.stop()
   A.sfx("sfx_start")
 end
@@ -82,12 +98,48 @@ end
 function M:activate(i)
   local label = self:items()[i]
   if label ~= "EMPEZAR" then A.sfx("sfx_accept") end
-  if label == "EMPEZAR" then self:startGame(1)
+  if label == "EMPEZAR" then A.sfx("sfx_accept"); self.testLevel = nil; self:go("mode")
+  elseif label == "SINGLE PLAYER" then self.mode = "single"; self:go("char")
+  elseif label == "COOP CON CPU" then self.mode = "coop"; self:go("char")
   elseif label == "OPCIONES" then self:go("options")
   elseif label == "SALIR" then love.event.quit()
   elseif label == "SELECTOR DE NIVELES" then self:go("levels")
   elseif label == "CONTROLES" then self.sub = require("controls").new(self.app, false)
-  elseif label == "VOLVER" then self:go("main") end
+  elseif label == "VOLVER" then self:back() end
+end
+
+-- un paso atras
+function M:back()
+  if self.page == "char" then self:go("mode"); self.sel = self.mode == "coop" and 2 or 1
+  elseif self.page == "mode" and self.testLevel then self:go("levels")
+  elseif self.page == "levels" then self:go("options")
+  else self:go("main") end
+end
+
+-- personaje elegido: en coop la CPU lleva el que queda libre
+function M:charAccept()
+  local id = CFG.CHAR_IDS[self.charSel]
+  Save.set("lastChar", id)
+  local players = { { char = id } }
+  if self.mode == "coop" then
+    local other = CFG.CHAR_IDS[self.charSel == 1 and 2 or 1]
+    players[2] = { char = other, cpu = true }
+  end
+  self:startGame(self.testLevel or 1, { players = players })
+end
+
+function M:updateChar(c, dt)
+  self.charT = (self.charT or 0) + dt
+  local n = #CFG.CHAR_IDS
+  -- tope en los extremos (no da la vuelta)
+  if c.navLeft and self.charSel > 1 then self.charSel = self.charSel - 1; A.sfx("sfx_move", 0.7) end
+  if c.navRight and self.charSel < n then self.charSel = self.charSel + 1; A.sfx("sfx_move", 0.7) end
+  local tap = self.app.tapItem
+  self.app.tapItem = nil
+  if tap == -1 then self:back(); A.sfx("sfx_move"); return end
+  if tap and tap >= 1 and tap <= n then self.charSel = tap; self:charAccept(); return end
+  if c.confirm then self:charAccept()
+  elseif c.back then self:back(); A.sfx("sfx_move") end
 end
 
 -- niveles visibles en el selector: 3 por acto (hasta el ultimo acto de la beta)
@@ -102,15 +154,16 @@ function M:update(dt, c)
   end
   if self.starting then
     self.starting.t = self.starting.t - dt
-    if self.starting.t <= 0 then self.app:startGame(self.starting.level) end
+    if self.starting.t <= 0 then self.app:startGame(self.starting.level, self.starting.setup) end
     return
   end
   if self.page == "levels" then return self:updateLevels(c, dt) end
+  if self.page == "char" then return self:updateChar(c, dt) end
   local n = #self:items()
   if c.navUp then self.sel = (self.sel - 2) % n + 1; A.sfx("sfx_move", 0.7) end
   if c.navDown then self.sel = self.sel % n + 1; A.sfx("sfx_move", 0.7) end
   if c.confirm then self:activate(self.sel) end
-  if c.back and self.page ~= "main" then self:go("main"); A.sfx("sfx_move") end
+  if c.back and self.page ~= "main" then self:back(); A.sfx("sfx_move") end
   if self.app.tapItem then
     local i = self.app.tapItem
     self.app.tapItem = nil
@@ -144,7 +197,10 @@ function M:updateLevels(c, dt)
   end
   if go then
     Save.set("lastPicked", self.pick)
-    self:startGame(self.pick)
+    -- despues de la fase se elige modo y personaje (para probar fases sin jugar todo)
+    self.testLevel = self.pick
+    A.sfx("sfx_accept")
+    self:go("mode")
   elseif c.back then
     self:go("options"); A.sfx("sfx_move")
   end
@@ -158,11 +214,23 @@ function M:touch(x, y)
     if col >= 0 and col < CFG.DEMO_LAST_ACT and row >= 0 and row < 3 then self.app.tapItem = col * 3 + row + 1 end
     return
   end
+  if self.page == "char" then
+    for i = 1, #CFG.CHAR_IDS do
+      local cx = self:charX(i)
+      if x >= cx - 52 and x < cx + 52 and y >= 44 and y < 160 then self.app.tapItem = i end
+    end
+    if y >= 168 and y < 200 and x >= 110 and x < 210 then self.app.tapItem = -1 end
+    return
+  end
+  local y0 = self:itemY0()
   for i = 1, #self:items() do
-    local by = BTN_Y0 + (i - 1) * (BTN_H + BTN_GAP)
-    if y >= by and y < by + BTN_H and x >= 30 and x < 290 then self.app.tapItem = i end
+    local by = y0 + (i - 1) * ITEM_DY - 10 + ((self.page == "mode" and i == 3) and 10 or 0)
+    if y >= by and y < by + ITEM_DY and x >= PANEL.x and x < PANEL.x + PANEL.w then self.app.tapItem = i end
   end
 end
+
+function M:itemY0() return self.page == "main" and 70 or 66 end
+function M:charX(i) return 160 + (i - 1.5) * 120 end
 
 function M:badge(x, y)
   local tag = CFG.BETA and "BETA" or "DEMO"
@@ -222,43 +290,93 @@ function M:drawLevelsTop()
   if self.starting and math.floor(self.time / 0.08) % 2 == 0 then G.box(0, 0, 400, 240, 0xffe678, 0.25) end
 end
 
+function M:panel()
+  G.pic("menu_touch_bg", 0, 0, 1)
+  G.rbox(PANEL.x, PANEL.y, PANEL.w, PANEL.h, PANEL.r, 0x0a0820, 0.55)
+  G.rframe(PANEL.x, PANEL.y, PANEL.w, PANEL.h, PANEL.r, 0xffd23f, 0.6, 2)
+end
+
 function M:drawBottom()
   if self.sub then self.sub:drawBottom(); return end
-  G.box(0, 0, 320, 240, 0x15102e)
-  G.box(0, 0, 320, 3, 0xffd23f)
+  if not G.image("menu_touch_bg") then G.box(0, 0, 320, 240, 0x15102e) end
+  self:panel()
   if self.page == "levels" then return self:drawLevels() end
-  local title = self.page == "main" and "PROCEDU BALL" or "OPCIONES"
-  G.text(title, 160, 10, { size = 16, align = "center", color = 0xffd23f })
-  local on = math.floor(self.time / 0.26) % 2 == 0
-  for i, label in ipairs(self:items()) do
-    local by = BTN_Y0 + (i - 1) * (BTN_H + BTN_GAP)
-    local sel = i == self.sel
-    G.box(30, by, 260, BTN_H, sel and 0xffd23f or 0x2a2150)
-    if sel then G.frame(30, by, 260, BTN_H, 0xffffff, on and 1 or 0.3) end
-    G.text(label, 160, by + 9, { size = 15, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
-  end
+  if self.page == "char" then return self:drawChar() end
   local best = Save.get("record", 0)
-  G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 160, 172, { size = 13, align = "center", color = 0x3bceac })
-  G.text("Cruceta: elegir · A: aceptar · B: volver", 160, 198, { size = 10, align = "center", color = 0xc4ccd8 })
-  G.text((CFG.BETA and "BETA v" or "DEMO v") .. CFG.VERSION .. " · 3DS", 316, 224, { size = 10, align = "right", color = CFG.BETA and 0xffb347 or 0x7fe0ff })
+  if self.page == "main" then
+    G.text("RÉCORD  " .. string.format("%06d", math.floor(best)), 160, 22, { size = 13, align = "center", color = 0x3bceac })
+  else
+    G.text(self.page == "mode" and "¿CÓMO QUIERES JUGAR?" or "OPCIONES", 160, 22, { size = 13, align = "center", color = 0xffd23f })
+    if self.page == "mode" and self.testLevel then
+      G.text("Fase " .. CFG.key(self.testLevel), 160, 38, { size = 10, align = "center", color = 0xc4ccd8 })
+    end
+  end
+  local size = self.page == "main" and 20 or 16
+  local y0 = self:itemY0()
+  for i, label in ipairs(self:items()) do
+    local sel = i == self.sel
+    local y = y0 + (i - 1) * ITEM_DY + ((self.page == "mode" and i == 3) and 10 or 0)
+    G.text(sel and ("▶ " .. label .. " ◀") or label, 160, y - size * 0.6, { size = size, align = "center", color = sel and 0xffd23f or 0xffffff, stroke = 2 })
+    if self.page == "mode" and label == "COOP CON CPU" then
+      G.text("tú + un compañero de la CPU", 160, y + 12, { size = 10, align = "center", color = 0xc4ccd8 })
+    end
+  end
+  G.text("Cruceta: elegir · A: aceptar · B: volver", 160, PANEL.y + PANEL.h - 18, { size = 10, align = "center", color = 0xe0e6f0 })
+  G.text((CFG.BETA and "BETA v" or "DEMO v") .. CFG.VERSION .. " · 3DS", 314, 222, { size = 10, align = "right", color = CFG.BETA and 0xffb347 or 0x7fe0ff })
+end
+
+-- Selector de personaje: las caras del contador de vidas. J1 en rojo con su flecha; en coop
+-- la CPU (turquesa) se queda con el personaje que no elijas.
+function M:drawChar()
+  G.text("ELIGE PERSONAJE", 160, 18, { size = 14, align = "center", color = 0xffd23f })
+  local t = self.charT or 0
+  for i, id in ipairs(CFG.CHAR_IDS) do
+    local cx = self:charX(i)
+    local sel = i == self.charSel
+    local fk = id == "hero" and "hud_face" or ("hud_" .. id .. "_face")
+    G.rbox(cx - 46, 56, 92, 96, 8, 0x15102e, 0.85)
+    local im = G.image(fk)
+    if im then
+      local k = 72 / im:getHeight()
+      G.pic(fk, cx, 64, k, { ox = 0.5 })
+    end
+    G.text(CFG.CHARS[id].name, cx, 140 - 2, { size = 12, align = "center", color = 0xffffff })
+    -- marcos de color siempre visibles: rojo el del J1, turquesa el de la CPU
+    if sel then
+      G.rframe(cx - 50, 52, 100, 104, 10, CFG.PLAYER_COLORS[1], 1, 3)
+      local bob = math.floor(math.sin(t * 6) * 3 + 0.5)
+      G.text("J1", cx, 30 + bob, { size = 11, align = "center", color = CFG.PLAYER_COLORS[1] })
+      love.graphics.setColor(1, 0.29, 0.29, 1)
+      love.graphics.polygon("fill", cx - 6, 44 + bob, cx + 6, 44 + bob, cx, 51 + bob)
+      love.graphics.setColor(1, 1, 1, 1)
+    elseif self.mode == "coop" then
+      G.rframe(cx - 50, 52, 100, 104, 10, CFG.PLAYER_COLORS[2], 1, 2)
+      G.text("CPU", cx, 34, { size = 11, align = "center", color = CFG.PLAYER_COLORS[2] })
+    end
+  end
+  local bsel = false
+  G.rbox(110, 170, 100, 26, 6, 0x2a2150, 0.9)
+  G.rframe(110, 170, 100, 26, 6, 0xffd23f, 0.6, 1)
+  G.text("VOLVER", 160, 175, { size = 13, align = "center", color = 0xffffff })
+  G.text("◀ ▶ elegir · A: jugar · B: volver", 160, 222, { size = 10, align = "center", color = 0xe0e6f0 })
 end
 
 -- Selector (pantalla tactil): una columna de fases por acto
 function M:drawLevels()
-  G.text("ELIGE FASE", 160, 6, { size = 14, align = "center", color = 0xffd23f })
+  G.text("ELIGE FASE", 160, 16, { size = 14, align = "center", color = 0xffd23f })
   for act = 1, CFG.DEMO_LAST_ACT do
     local x = LV_X0 + (act - 1) * LV_DX
     local cur = CFG.actOf(self.pick) == act
-    G.text("ACTO " .. act, x + LV_W / 2, 28, { size = 12, align = "center", color = cur and 0xffd23f or 0x9a94c0 })
+    G.text("ACTO " .. act, x + LV_W / 2, 34, { size = 12, align = "center", color = cur and 0xffd23f or 0xc4ccd8 })
     for st = 1, 3 do
       local i = (act - 1) * 3 + st
       local y = LV_Y1 + (st - 1) * LV_DY
       local sel = i == self.pick
-      G.box(x, y, LV_W, LV_DY - 8, sel and 0xffd23f or (cur and 0x3a2f70 or 0x2a2150))
-      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + LV_W / 2, y + 12, { size = 16, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
+      G.rbox(x, y, LV_W, LV_DY - 8, 6, sel and 0xffd23f or (cur and 0x3a2f70 or 0x2a2150), sel and 1 or 0.85)
+      G.text(st == 3 and "JEFE" or (act .. "-" .. st), x + LV_W / 2, y + 11, { size = 16, align = "center", color = sel and 0x15102e or 0xffffff, stroke = sel and 0 or 1 })
     end
   end
-  G.text("A: jugar · B: volver", 160, 214, { size = 12, align = "center", color = 0xc4ccd8 })
+  G.text("A: elegir · B: volver", 160, 222, { size = 11, align = "center", color = 0xe0e6f0 })
 end
 
 return M

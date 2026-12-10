@@ -19,28 +19,110 @@ local function aimAngle(i) return AIM_ANGLES[i + 1] end
 local Game = {}
 Game.__index = Game
 
-function Game.new(app, level)
-  local self = setmetatable({}, Game)
+-- Varios jugadores: self.player es el jugador "en curso" y sus datos propios (arpon,
+-- corazones, vidas y puntos) se leen y escriben a traves de self como en el port de un jugador.
+local PK = { shot = true, hearts = true, continues = true, score = true }
+local MT = {
+  __index = function(t, k)
+    if PK[k] then local p = rawget(t, "player"); return p and p[k] end
+    return Game[k]
+  end,
+  __newindex = function(t, k, v)
+    if PK[k] then rawget(t, "player")[k] = v else rawset(t, k, v) end
+  end,
+}
+
+-- setup: { players = { { char = "hero" }, { char = "jedi", cpu = true } } }
+function Game.new(app, level, setup)
+  local self = setmetatable({}, MT)
   self.app = app
   self.firstLevel = level or 1
+  self.setup = setup or { players = { { char = "hero" } } }
   self:create()
   return self
 end
 
-function Game:create()
-  self.level = self.firstLevel
-  self.score = 0
-  self.hearts = CFG.LIVES
-  self.continues = CFG.CONTINUES
-  self.player = { x = CFG.W / 2, inv = 0, hurt = 0, face = 1, poseT = 0, walkDist = 0, moving = false, aimIdx = nil, shotIdx = nil,
+function Game:makePlayer(i, d)
+  return { idx = i, cpu = d.cpu and true or false, char = CFG.CHARS[d.char or "hero"] and d.char or "hero",
+    shot = nil, hearts = CFG.LIVES, continues = CFG.CONTINUES, score = 0, downT = 0, out = false,
+    x = CFG.W / 2, inv = 0, hurt = 0, face = 1, poseT = 0, walkDist = 0, moving = false, aimIdx = nil, shotIdx = nil,
     h = 0, vy = 0, vx = 0, air = false, land = 0, flashT = 0, flashX = 0, flashY = 0, dashT = -1, dashCd = 0, dashDir = 1,
     slashT = 0, slashCd = 0, fistT = 0, fistCd = 0, comboT = 0, fistStep = 0, fistEl = 0, comboNext = 0, fistDir = 1,
     fistBuf = 0, slashHits = {}, fistHits = {}, slashDir = 1, knock = 0 }
+end
+
+function Game:coop() return #self.players > 1 end
+
+function Game:activePlayers()
+  local t = {}
+  for _, p in ipairs(self.players) do if not p.out and not (p.downT > 0) then t[#t + 1] = p end end
+  return t
+end
+
+-- el que esta mas cerca de x (para que los ataques apunten a alguien)
+function Game:nearestPlayer(x)
+  local best
+  for _, p in ipairs(self:activePlayers()) do
+    if not best or math.abs(p.x - x) < math.abs(best.x - x) then best = p end
+  end
+  return best or self.player
+end
+
+-- a quien persigue el jefe: cambia cada pocos segundos entre los que juegan
+function Game:targetPlayer(dt)
+  local act = self:activePlayers()
+  if #act == 0 then return self.target or self.players[1] end
+  self.targetT = (self.targetT or 0) - dt
+  local ok = false
+  for _, p in ipairs(act) do if p == self.target then ok = true end end
+  if not ok or self.targetT <= 0 then
+    self.target = act[math.random(#act)]
+    self.targetT = rnd(3, 6)
+  end
+  return self.target
+end
+
+-- textura del personaje (el prota usa los nombres sin prefijo)
+function Game:ck(key, p)
+  local c = (p or self.player).char
+  if c == "hero" or not key then return key end
+  local k = c .. "_" .. key
+  if SM[k] or G.has(k) then return k end
+  return key
+end
+
+function Game:pmeta(key) return SM[self:ck(key)] or SM[key] end
+
+function Game:charCfg(p) return CFG.CHARS[(p or self.player).char] end
+
+function Game:respawn(p)
+  p.hearts = CFG.LIVES
+  p.inv = CFG.START_INVULNERABLE + 0.6
+  p.hurt, p.poseT, p.downT = 0, 0, 0
+  p.h, p.vy, p.vx, p.air, p.land, p.knock = 0, 0, 0, false, 0, 0
+  p.dashT, p.slashT, p.dashSlash, p.fistT = -1, 0, false, 0
+  self:spark(p.x, CFG.FLOOR - 40, 0xffffff, 12)
+end
+
+-- vidas al empezar un acto (todos a tope) o entre fases del mismo acto en coop (el
+-- eliminado vuelve con una vida)
+function Game:refillLives(actEnd)
+  for _, p in ipairs(self.players) do
+    if actEnd then p.continues, p.hearts, p.out, p.downT = CFG.CONTINUES, CFG.LIVES, false, 0
+    elseif p.out then p.continues, p.hearts, p.out, p.downT = 1, CFG.LIVES, false, 0 end
+  end
+end
+
+function Game:create()
+  self.level = self.firstLevel
+  self.players = {}
+  for i, d in ipairs(self.setup.players) do self.players[i] = self:makePlayer(i, d) end
+  self.player = self.players[1]
+  self.target = self.player
   self.fballs, self.traps = {}, {}
   self.chain = { n = 0, t = 0, pop = 0 }
   self.chainScale, self.chainAlpha, self.chainShow = 1, 1, false
   self.scoreMult, self.scoreMultT = 1, 0
-  self.shot = nil
   self.balls, self.enemies, self.fires, self.particles, self.items = {}, {}, {}, {}, {}
   self.anims = {}         -- sprites sueltos animados (explosiones, trampas que se desvanecen)
   self.waves3 = {}        -- arcos de las ondas del radiocasete (para dibujar)
@@ -100,20 +182,30 @@ function Game:startLevel()
   self.fires = {}
   self.items = {}
   self:destroyBoss()
-  self.shot = nil
   self.balls = {}
   self.enemies = {}
   self.seq = 0
   self.levelT = 0
   self.lastMitosis = -99
-  local p = self.player
-  p.x = CFG.W / 2
-  p.inv = CFG.START_INVULNERABLE
-  p.hurt, p.poseT = 0, 0
-  p.h, p.vy, p.vx, p.air, p.land, p.knock = 0, 0, 0, false, 0, 0
+  -- jugadores repartidos por el suelo (los caidos vuelven con los corazones llenos)
+  local inGame = {}
+  for _, q in ipairs(self.players) do if not q.out then inGame[#inGame + 1] = q end end
+  for _, q in ipairs(self.players) do
+    if q.downT > 0 then q.downT = 0; q.hearts = CFG.LIVES end
+    q.shot = nil
+    local slot = 1
+    for j, r in ipairs(inGame) do if r == q then slot = j end end
+    q.x = #self.players > 1 and CFG.W * slot / (#inGame + 1) or CFG.W / 2
+    q.face = (#self.players > 1 and slot == 1) and 1 or q.face
+    q.inv = CFG.START_INVULNERABLE
+    q.hurt, q.poseT = 0, 0
+    q.h, q.vy, q.vx, q.air, q.land, q.knock = 0, 0, 0, false, 0, 0
+    q.dashT, q.dashCd, q.slashT, q.dashSlash = -1, 0, 0, false
+    q.fistT, q.fistCd, q.comboT = 0, 0, 0
+  end
+  self.player = inGame[1] or self.players[1]
+  self.target = self.player
   self.state = "play"
-  p.dashT, p.dashCd, p.slashT, p.dashSlash = -1, 0, 0, false
-  p.fistT, p.fistCd, p.comboT = 0, 0, 0
   self:setBackground()
   local key = CFG.key(self.level)
   self.rules = CFG.LEVEL_RULES[key] or {}
@@ -258,10 +350,13 @@ function Game:update(dt, c)
     return
   end
 
+  -- el choque de punos sigue animandose aunque la fase nueva empiece con su cartel
+  if self.bump and not self.paused then self:updateBump(dt) end
+
   if self.state == "over" then
     if c.confirm or c.fire or self.app.tapped then
       self.level = (CFG.actOf(self.level) - 1) * CFG.BOSS_EVERY + 1
-      self.hearts, self.continues, self.score = CFG.LIVES, CFG.CONTINUES, 0
+      for _, q in ipairs(self.players) do q.hearts, q.continues, q.score, q.out, q.downT = CFG.LIVES, CFG.CONTINUES, 0, false, 0 end
       self:startLevel()
     elseif c.quit or c.back then
       self.app:goMenu(); return
@@ -277,7 +372,7 @@ function Game:update(dt, c)
   if self.state == "down" then
     self.timer = self.timer - dt
     self:updateParticles(dt)
-    if self.timer <= 0 then self.hearts = CFG.LIVES; self:startLevel() end
+    if self.timer <= 0 then self.player.hearts = CFG.LIVES; self:startLevel() end
     return
   end
   if self.state == "intro" then
@@ -291,7 +386,11 @@ function Game:update(dt, c)
     return
   end
 
-  if c.pause then self:setPaused(not self.paused) end
+  if self.state == "bump" then
+    self:updateParticles(dt); self:updateWorkers(dt)
+    return
+  end
+  if c.pause and not self.bump then self:setPaused(not self.paused) end
   if self.paused then self:updatePause(c); return end
 
   self:updateTimers(dt)
@@ -308,12 +407,25 @@ function Game:update(dt, c)
     self.timer = self.timer - dt
     if self.boss then self:updateBoss(dt, time) end
     if #self.enemies > 0 then self:updateEnemies(dt, time) end
-    if self.timer <= 0 then self.level = self.level + 1; self:startLevel() end
+    if self.timer <= 0 then self:nextLevel() end
     return
   end
 
-  self:updatePlayer(c, dt)
-  self:updateShot(dt)
+  for _, p in ipairs(self.players) do
+    self.player = p
+    if not p.out then
+      if p.downT > 0 then
+        p.downT = p.downT - dt
+        if p.downT <= 0 then self:respawn(p) end
+      else
+        local pc = c
+        if p.cpu then pc = self:botControls(p, dt) end
+        self:updatePlayer(pc, dt)
+        self:updateShot(dt)
+      end
+    end
+  end
+  self.player = self:targetPlayer(dt)
   self.levelT = self.levelT + dt
   self:updateBalls(dt)
   self:updateEnemies(dt, time)
@@ -324,7 +436,18 @@ function Game:update(dt, c)
   if #self.fballs > 0 then self:updateFballs(dt, time) end
   self:updateTraps(dt, time)
   self:updateChain(dt)
-  self:checkCollisions()
+  for _, p in ipairs(self:activePlayers()) do self.player = p; self:checkCollisions() end
+  self.player = self.target or self.players[1]
+end
+
+-- fase siguiente. Al empezar un acto nuevo todos vuelven a tener las vidas a tope; en coop,
+-- entre fases del mismo acto el eliminado vuelve con una vida, y tras un jefe se chocan los punos
+function Game:nextLevel()
+  local actEnd = CFG.isBossLevel(self.level)
+  self:refillLives(actEnd)
+  if actEnd and self:coop() then self:startBump(); return end
+  self.level = self.level + 1
+  self:startLevel()
 end
 
 -- Pausa: menu en la pantalla tactil (y con botones)
@@ -364,7 +487,7 @@ function Game:touch(x, y)
     end
     return
   end
-  if self.state == "play" and y >= 196 and x >= 218 then self:setPaused(true); return end   -- boton de pausa
+  if self.state == "play" and not self.bump and y >= 196 and x >= 218 then self:setPaused(true); return end   -- boton de pausa
   if self.state == "over" or self.state == "end" or self.state == "intro" then self.app.tapped = true end
 end
 
@@ -374,5 +497,7 @@ require("game_balls")(Game)
 require("game_boss")(Game)
 require("game_traps")(Game)
 require("game_draw")(Game)
+require("game_bot")(Game)
+require("game_bump")(Game)
 
 return Game

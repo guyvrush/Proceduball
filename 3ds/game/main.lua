@@ -11,9 +11,9 @@ function app:goMenu(page)
   self.scene = Menu.new(self, page)
 end
 
-function app:startGame(level)
+function app:startGame(level, setup)
   local Game = require("game")
-  self.scene = Game.new(self, level)
+  self.scene = Game.new(self, level, setup)
 end
 
 -- modo de prueba automatica (solo en las compilaciones de prueba: existe autotest.lua)

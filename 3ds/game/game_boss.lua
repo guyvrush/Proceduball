@@ -110,7 +110,7 @@ function Game:updateBoss(dt, time)
       self:spark(mx, my, 0xffc23f, 8)
     end
     if t >= 0.85 then
-      b.spitT = rnd(B.SPIT_MIN, B.SPIT_MAX) * (rage and B.RAGE_SPIT_FACTOR or 1)
+      b.spitT = rnd(B.SPIT_MIN, B.SPIT_MAX) * (rage and B.RAGE_SPIT_FACTOR or 1) / (self:coop() and CFG.COOP.FIRE_RATE or 1)
       self:bossState("float")
     end
   elseif st == "warn" then
@@ -290,10 +290,11 @@ function Game:updateHead(dt, time)
         self.particles[#self.particles + 1] = { x = b.x + side * irnd(40, 70), y = b.y - irnd(90, 150), vx = side * irnd(60, 160), vy = irnd(-160, -40), life = 0.6, max = 0.6, color = pick({ 0x9ad8ff, 0xd8f2ff }), size = 3 }
       end
     end
-    local due = t < 0.85 and 0 or math.min(B.BREED_MINIONS, 1 + math.floor((t - 0.85) / 0.17))
+    local nMin = B.BREED_MINIONS + (self:coop() and CFG.COOP.BREED_EXTRA or 0)
+    local due = t < 0.85 and 0 or math.min(nMin, 1 + math.floor((t - 0.85) / 0.17))
     while b.spawned < due do
       b.spawned = b.spawned + 1
-      self:spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9)
+      self:spawnMinionFrom(b.x, b.y - 92 * B.SCALE * 0.9, self:coop() and { i = b.spawned - 1, n = nMin } or nil)
       self:spark(b.x, b.y - 92 * B.SCALE * 0.9, 0xf6f1e4, 8)
     end
     if t >= 2.2 then b.seekTime = B.SEEK_TIME * 0.6; self:bossState("seek") end
@@ -364,7 +365,7 @@ function Game:updateMouth(dt, time)
     if b.t >= b.moveFor and self.state == "play" then
       local T, frac = B.TRAPS, b.hp / b.max
       local chance = T.CHANCE[1] + (T.CHANCE[2] - T.CHANCE[1]) * (1 - frac)
-      b.item = (math.random() < chance or #self.fballs >= B.MAX_BALLS) and pick(T.KINDS) or "ball"
+      b.item = (math.random() < chance or #self.fballs >= (self:coop() and math.floor(B.MAX_BALLS * CFG.COOP.FBALL_RATE + 0.5) or B.MAX_BALLS)) and pick(T.KINDS) or "ball"
       if b.item == "beam" or b.item == "radio" then
         for _, o in ipairs(self.traps) do if o.type == b.item then b.item = "bomb"; break end end
       end
@@ -386,7 +387,7 @@ function Game:updateMouth(dt, time)
       b.spat = true
       if b.item == "ball" or not b.item then self:spawnFball() else self:spawnTrap(b.item) end
     end
-    if b.t >= U.sum(D) then b.moveFor = rnd(B.MOVE_TIME[1], B.MOVE_TIME[2]); self:bossState("move") end
+    if b.t >= U.sum(D) then b.moveFor = rnd(B.MOVE_TIME[1], B.MOVE_TIME[2]) / (self:coop() and CFG.COOP.FBALL_RATE or 1); self:bossState("move") end
   elseif st == "dead" then
     frame = "a2"
     self:bossDeathSparks(dt, b, function() return -irnd(20, 150) end)
@@ -422,8 +423,7 @@ end
 function Game:updateFballs(dt, time)
   local B = CFG.BOSS3
   local top, floor = 4, CFG.FLOOR
-  local fbx, sbx = self:fistBox(), self:slashBox()
-  local p = self.player
+  local boxes = self:meleeBoxes()
   for i = #self.fballs, 1, -1 do
     local f = self.fballs[i]
     repeat
@@ -452,20 +452,33 @@ function Game:updateFballs(dt, time)
         if f.x > CFG.W - f.r then f.x = CFG.W - f.r; f.vx = -math.abs(f.vx) end
         if f.y < top + f.r then f.y = top + f.r; f.vy = math.abs(f.vy) end
         if f.y > floor - f.r then f.y = floor - f.r; f.vy = -math.abs(f.vy) end
-        if sbx and f.x + f.r > sbx.lo and f.x - f.r < sbx.hi and f.y + f.r > sbx.top and f.y - f.r < sbx.bot then self:popFball(f); break end
+        local cut = false
+        for _, bx in ipairs(boxes) do
+          local sbx = bx.sbx
+          if sbx and f.x + f.r > sbx.lo and f.x - f.r < sbx.hi and f.y + f.r > sbx.top and f.y - f.r < sbx.bot then cut = true end
+        end
+        if cut then self:popFball(f); break end
       end
-      if fbx and not f.flying and not p.fistHits[f] and f.x + f.r > fbx.lo and f.x - f.r < fbx.hi and f.y + f.r > fbx.top and f.y - f.r < fbx.bot then
+      local fbx, p
+      for _, bx in ipairs(boxes) do
+        local b2 = bx.fbx
+        if b2 and not f.flying and not bx.p.fistHits[f] and f.x + f.r > b2.lo and f.x - f.r < b2.hi and f.y + f.r > b2.top and f.y - f.r < b2.bot then fbx, p = b2, bx.p end
+      end
+      if fbx then
         p.fistHits[f] = true
         f.hits = (f.hits or 0) + 1
         f.hold = CFG.JUGGLE.HOLD
         f.dir = fbx.dir
         f.flashT = 0.12
         f.x = f.x + fbx.dir * 4
+        local keepP = self.player
+        self.player = p
         self:chainHit(f)
         self:shake(70, 0.004 + 0.002 * math.min(f.hits, 5))
         self:spark(f.x - fbx.dir * f.r * 0.6, f.y, 0xffffff, 8)
         A.sfx("sfx_pop", 0.35)
         if fbx.finisher then self:launchFball(f) end
+        self.player = keepP
       end
       if f.flying then
         local list = U.copy(self.balls)
@@ -585,7 +598,7 @@ function Game:startFinale()
   self.finaleDone = true; self.finaleLevel = self.level
   self.state = "clear"; self.timer = math.huge
   A.stop()
-  self.player.inv = 6
+  for _, q in ipairs(self.players) do q.inv = 6 end
   self:shake(2200, 0.012)
   self:after(500, function() self:showBanner("¿¡QUÉ!?", "Algo se despierta bajo el estadio...", 1.8) end)
   self:after(1500, function()

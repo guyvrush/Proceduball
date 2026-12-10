@@ -241,6 +241,39 @@ function G.frame(x, y, w, h, c, a, lw)
   lg.setColor(1, 1, 1, 1)
 end
 
+-- Recuadro con esquinas redondeadas (filas sin solapes: la transparencia no se dobla)
+function G.rbox(x, y, w, h, r, c, a)
+  G.color(c, a)
+  x, y, w, h = math.floor(x + par()), math.floor(y), math.floor(w), math.floor(h)
+  lg.rectangle("fill", x, y + r, w, h - 2 * r)
+  for i = 0, r - 1 do
+    local dy = r - i - 0.5
+    local inset = math.floor(r - math.sqrt(r * r - dy * dy) + 0.5)
+    lg.rectangle("fill", x + inset, y + i, w - 2 * inset, 1)
+    lg.rectangle("fill", x + inset, y + h - 1 - i, w - 2 * inset, 1)
+  end
+  lg.setColor(1, 1, 1, 1)
+end
+
+function G.rframe(x, y, w, h, r, c, a, lw)
+  G.color(c, a)
+  lg.setLineWidth(lw or 1)
+  x, y = math.floor(x + par()) + 0.5, math.floor(y) + 0.5
+  w, h = math.floor(w) - 1, math.floor(h) - 1
+  local pts = {}
+  local corners = { { x + w - r, y + r, -math.pi / 2 }, { x + w - r, y + h - r, 0 }, { x + r, y + h - r, math.pi / 2 }, { x + r, y + r, math.pi } }
+  for _, cn in ipairs(corners) do
+    for k = 0, 4 do
+      local an = cn[3] + (math.pi / 2) * k / 4
+      pts[#pts + 1] = cn[1] + math.cos(an) * r
+      pts[#pts + 1] = cn[2] + math.sin(an) * r
+    end
+  end
+  pts[#pts + 1] = pts[1]; pts[#pts + 1] = pts[2]
+  lg.line(pts)
+  lg.setColor(1, 1, 1, 1)
+end
+
 -- Imagen en pantalla real (pantalla de abajo, menus): esquina (x, y), escala k
 G.linear = {}
 function G.pic(key, x, y, k, o)

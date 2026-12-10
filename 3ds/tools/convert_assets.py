@@ -54,6 +54,9 @@ for v in range(5):
     for p in ['sit', 'lean', 'arms', 'fist']:
         SPR.append('wf%d_%s' % (v, p))
 SPR = sorted(n for n in set(SPR) - {'menu_bg', 'logo'} if not n.startswith(('menu_w_', 'bump_')))   # arte solo de la web
+# segundo personaje (IT): los mismos sprites que el prota con el prefijo jedi_ (las caras van aparte)
+SPR += sorted(os.path.splitext(f)[0] for f in os.listdir(os.path.join(SRC, 'assets/sprites'))
+              if f.startswith('jedi_') and 'face' not in f)
 
 os.makedirs(os.path.join(DST, 'img'), exist_ok=True)
 os.makedirs(os.path.join(DST, 'snd'), exist_ok=True)
@@ -271,6 +274,29 @@ fc = Image.open(os.path.join(SRC, 'assets/sprites/face.png')).convert('RGBA')
 for key in ['face', 'face_hurt']:
     im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
     im.resize((round(im.width * 0.62), round(im.height * 0.62)), Image.LANCZOS).save(os.path.join(DST, 'img', 'hud_' + key + '.png'))
+for key in ['jedi_face', 'jedi_face_hurt']:
+    im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
+    im.resize((round(im.width * 0.62), round(im.height * 0.62)), Image.LANCZOS).save(os.path.join(DST, 'img', 'hud_' + key + '.png'))
+# caras del selector y del marcador del coop (mas pequenas) y su version en gris (bloqueado)
+for key in ['face', 'face_hurt', 'jedi_face', 'jedi_face_hurt']:
+    im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
+    sm_ = im.resize((round(im.width * 0.42), round(im.height * 0.42)), Image.LANCZOS)
+    sm_.save(os.path.join(DST, 'img', 'hud_s_' + key + '.png'))
+# arte del choque de punos (pantalla de arriba, 240 de alto como mucho)
+for key in ['bump_hero', 'bump_jedi']:
+    im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
+    k = 240 / im.height
+    im = im.resize((round(im.width * k), 240), Image.LANCZOS)
+    im.save(os.path.join(DST, 'img', key + '.png'), optimize=True)
+    # silueta gris para el instante del choque
+    a = np.array(im); a[..., 0], a[..., 1], a[..., 2] = 0x8c, 0x8c, 0x98
+    Image.fromarray(a, 'RGBA').save(os.path.join(DST, 'img', key + '_s.png'), optimize=True)
+# fondo de la pantalla tactil de los menus: el cielo del menu sin personajes ni logo
+sky = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_sky.png')).convert('RGBA')
+k = 240 / sky.height
+sky = sky.resize((round(sky.width * k), 240), Image.LANCZOS)
+x0 = (sky.width - 320) // 2
+sky.crop((x0, 0, x0 + 320, 240)).save(os.path.join(DST, 'img', 'menu_touch_bg.png'), optimize=True)
 for key in ['heart', 'heart_empty']:
     im = Image.open(os.path.join(SRC, 'assets/sprites/%s.png' % key)).convert('RGBA')
     im.resize((im.width * 2, im.height * 2), Image.NEAREST).save(os.path.join(DST, 'img', 'hud_' + key + '.png'))
@@ -279,7 +305,7 @@ for key in ['heart', 'heart_empty']:
 # memoria): letras blancas con borde negro ya pintado, en dos tamanos
 from PIL import ImageDraw, ImageFont
 FONT_TTF = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-CHARS = ''.join(chr(c) for c in range(32, 127)) + 'áéíóúÁÉÍÓÚñÑüÜ¡¿×·…'
+CHARS = ''.join(chr(c) for c in range(32, 127)) + 'áéíóúÁÉÍÓÚñÑüÜ¡¿×·…' + '▶◀'
 fonts_meta = {}
 FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 20, 22, 26, 30]
 for size in FONT_SIZES:
@@ -313,6 +339,8 @@ for size in FONT_SIZES:
 # metadatos de sprites (punto de apoyo, boca del canon...) del juego web
 sp = open(os.path.join(SRC, 'js/sprites.js')).read()
 sm = json.loads(re.search(r'const SPRITE_META = (\{.*?\});', sp, re.S).group(1))
+sj = open(os.path.join(SRC, 'js/sprites_jedi.js')).read()
+sm.update(json.loads(re.search(r'Object.assign\(SPRITE_META, (\{.*\})\);', sj, re.S).group(1)))
 aim = re.search(r'const AIM_ANGLES = \[(.*?)\];', sp).group(1)
 
 

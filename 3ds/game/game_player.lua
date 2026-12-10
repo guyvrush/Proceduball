@@ -39,7 +39,8 @@ function Game:updatePlayer(c, dt)
     p.slashDir = p.face
     p.slashHits = {}
     p.poseT = 0
-    A.sfx("sfx_slash", 0.8)
+    local ch = self:charCfg()
+    A.sfx(ch.sfxSlash or "sfx_slash", 0.8 * (ch.sfxSlashVol or 1))
   end
 
   -- punetazos y patadas (desde el acto 3)
@@ -65,7 +66,12 @@ function Game:updatePlayer(c, dt)
     p.face = p.fistDir
     p.fistHits = {}
     p.comboT = 0; p.poseT = 0
-    A.sfx("sfx_slash", p.fistStep == 3 and 0.7 or 0.45)
+    local ch = self:charCfg()
+    if ch.sfxFist then
+      A.sfx(p.fistStep == 3 and ch.sfxFist2 or ch.sfxFist, (p.fistStep == 3 and 0.7 or 0.5) * (ch.sfxFistVol or 1))
+    else
+      A.sfx("sfx_slash", p.fistStep == 3 and 0.7 or 0.45)
+    end
   end
 
   -- dash
@@ -85,7 +91,8 @@ function Game:updatePlayer(c, dt)
       p.dashSlashT = 0
       p.slashDir = p.dashDir
       p.slashHits = {}
-      A.sfx("sfx_slash", 0.8)
+      local ch = self:charCfg()
+      A.sfx(ch.sfxDashSlash or "sfx_slash", 0.8 * (ch.sfxSlashVol or 1))
     end
     if p.dashSlash then p.dashSlashT = p.dashSlashT + dt end
     if f < 0 then
@@ -194,6 +201,25 @@ function Game:slashBox()
   return nil
 end
 
+-- golpes cuerpo a cuerpo de todos los que juegan (para lo que no va por checkCollisions)
+function Game:meleeBoxes()
+  local keep, out = self.player, {}
+  for _, q in ipairs(self:activePlayers()) do
+    self.player = q
+    out[#out + 1] = { p = q, fbx = self:fistBox(), sbx = self:slashBox() }
+  end
+  self.player = keep
+  return out
+end
+
+-- dana a un jugador concreto sin perder el jugador en curso
+function Game:hurtPlayer(q, fireX)
+  local keep = self.player
+  self.player = q
+  if q.inv <= 0 and self.state == "play" then self:hitPlayer(fireX) end
+  self.player = keep
+end
+
 function Game:fistOn() return CFG.actOf(self.level) >= CFG.FIST.FROM_ACT end
 
 function Game:fistCfg()
@@ -249,18 +275,18 @@ function Game:legsKey()
 end
 
 function Game:hipY()
-  return CFG.FLOOR + 1 - self.player.h - SM[self:legsKey()].hip + CFG.TORSO_OVERLAP
+  return CFG.FLOOR + 1 - self.player.h - self:pmeta(self:legsKey()).hip + (self:charCfg().overlap or CFG.TORSO_OVERLAP)
 end
 
 function Game:shoot(idx)
   local p = self.player
   local x0, y0
   if p.moving then
-    local m = SM[self:torsoKey(idx)].muzzle
+    local m = self:pmeta(self:torsoKey(idx)).muzzle
     x0 = p.x + m[1] * p.face
     y0 = self:hipY() + m[2]
   else
-    local meta = SM[self:aimKey(idx, true)]
+    local meta = self:pmeta(self:aimKey(idx, true))
     local m = (meta and meta.muzzle) or { 0, -60 }
     x0 = p.x + m[1] * (idx == VERT and 1 or p.face)
     y0 = CFG.FLOOR + 1 - p.h + m[2]
@@ -345,6 +371,28 @@ function Game:hitPlayer(fireX)
 end
 
 function Game:loseLife()
+  if self:coop() then
+    -- varios jugadores: el que cae vuelve en un momento sin repetir la fase; sin vidas se
+    -- queda fuera, y si caen todos, Game Over
+    local p = self.player
+    p.continues = p.continues - 1
+    p.shot = nil
+    p.h, p.air, p.knock, p.dashT, p.dashSlash = 0, false, 0, -1, false
+    self:spark(p.x, CFG.FLOOR - 40, 0xffffff, 16)
+    local tag = "J" .. p.idx
+    if p.continues > 0 then p.downT = 2.2; self:showBanner("", tag .. " ¡CAÍDO!", 1.4); return end
+    p.out = true
+    for _, q in ipairs(self.players) do
+      if not q.out then self:showBanner("", tag .. " sin vidas", 1.8); return end
+    end
+    self.state = "over"
+    local Save = require("save")
+    local best, pts, top = Save.get("record", 0), {}, 0
+    for _, q in ipairs(self.players) do pts[#pts + 1] = "J" .. q.idx .. ": " .. q.score; top = math.max(top, q.score) end
+    if top > best then Save.set("record", top) end
+    self:showBanner("GAME OVER", table.concat(pts, "    ") .. "\n\nA: continuar desde ACTO " .. CFG.actOf(self.level) .. "-1\nSELECT: menú")
+    return
+  end
   self.continues = self.continues - 1
   self.shot = nil
   self.player.h = 0; self.player.air = false; self.player.knock = 0
@@ -366,7 +414,9 @@ function Game:endDemo(bonus)
   self.state = "end"
   self:addScore(bonus)
   local Save = require("save")
-  if self.score > Save.get("record", 0) then Save.set("record", self.score) end
+  for _, q in ipairs(self.players) do
+    if q.score > Save.get("record", 0) then Save.set("record", q.score) end
+  end
   for _, w in ipairs(self.workers) do w.cheer = 99 end
   self.bannerY = "high"
   self:showBanner("FIN DE LA DEMO", "Gracias por probar el juego.\nEl Pérgola de Melilla volverá...\n\n" .. self.score .. " puntos\n\nA: volver al menú")

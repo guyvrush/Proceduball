@@ -96,7 +96,11 @@ for f = 1, frames do
   -- cambia de fase y abre menus de vez en cuando
   if f % levelEvery == 0 then
     local lv = math.floor(f / levelEvery) % maxLevel + 1
-    PB_APP:startGame(lv)
+    -- una de cada dos partidas en coop con la CPU, con personajes al azar
+    local c1 = math.random() < 0.5 and "hero" or "jedi"
+    local setup = { players = { { char = c1 } } }
+    if math.random() < 0.5 then setup.players[2] = { char = c1 == "hero" and "jedi" or "hero", cpu = true } end
+    PB_APP:startGame(lv, setup)
   end
   local sc = PB_APP.scene
   if sc.boss and sc.boss.hp > 8 and math.random() < 0.002 then sc.boss.hp = 8 end
