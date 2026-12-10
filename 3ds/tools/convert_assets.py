@@ -293,8 +293,10 @@ for key in ['bump_hero', 'bump_jedi']:
     Image.fromarray(a, 'RGBA').save(os.path.join(DST, 'img', key + '_s.png'), optimize=True)
 # IT para la pantalla de arriba del menu (entra por la derecha al elegirlo)
 it = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_it.png')).convert('RGBA')
-k = 232 / it.height
-it.resize((round(it.width * k), 232), Image.LANCZOS).save(os.path.join(DST, 'img', 'menu_it.png'), optimize=True)
+# el sable del dibujo acaba en la esquina de arriba: la imagen se pone un poco por encima
+# del borde de la pantalla para que el corte no se vea
+k = 252 / it.height
+it.resize((round(it.width * k), 252), Image.LANCZOS).save(os.path.join(DST, 'img', 'menu_it.png'), optimize=True)
 # fondo de la pantalla tactil de los menus: el cielo del menu sin personajes ni logo
 sky = Image.open(os.path.join(SRC, 'assets/sprites/menu_w_sky.png')).convert('RGBA')
 k = 240 / sky.height
